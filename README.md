@@ -89,7 +89,7 @@ Para aplicar el esquema a un proyecto remoto:
 ```bash
 pnpm supabase login
 pnpm supabase link --project-ref <ref>
-pnpm supabase db push
+pnpm supabase db push --remote   # sin --remote apunta al stack local
 ```
 
 ### Calidad
