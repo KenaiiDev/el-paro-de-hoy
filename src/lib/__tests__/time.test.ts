@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, isTodayInBuenosAires, toBuenosAiresDate } from "@/lib/time";
+import { addDays, isTodayInBuenosAires, toBuenosAiresDate, toBuenosAiresIsoDate } from "@/lib/time";
 
 describe("toBuenosAiresDate", () => {
   it("convierte a la fecha de Buenos Aires (UTC-3)", () => {
@@ -37,5 +37,12 @@ describe("isTodayInBuenosAires", () => {
 
   it("rechaza strings inválidos (p.ej. el formato viejo es-AR)", () => {
     expect(isTodayInBuenosAires("22/11/2026, 10:00:00", now)).toBe(false);
+  });
+});
+
+describe("toBuenosAiresIsoDate", () => {
+  it("devuelve la fecha de Buenos Aires como YYYY-MM-DD", () => {
+    expect(toBuenosAiresIsoDate(new Date("2026-11-22T02:00:00Z"))).toBe("2026-11-21");
+    expect(toBuenosAiresIsoDate(new Date("2026-03-05T15:00:00Z"))).toBe("2026-03-05");
   });
 });

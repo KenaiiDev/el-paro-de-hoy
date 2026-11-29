@@ -29,6 +29,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
+    "supabase": "^3.4.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^3.2.7"

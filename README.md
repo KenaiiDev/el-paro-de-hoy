@@ -48,6 +48,8 @@ pnpm install
 # UPSTASH_REDIS_REST_URL=...
 # UPSTASH_REDIS_REST_TOKEN=...
 # CRON_SECRET=...   # opcional en desarrollo, obligatorio en producción
+# SUPABASE_URL=...          # opcional: historial de corridas
+# SUPABASE_SECRET_KEY=...   # clave secreta (sb_secret_...) o service_role
 
 # Iniciar el servidor de desarrollo
 pnpm dev
@@ -66,6 +68,29 @@ curl -H "Authorization: Bearer $CRON_SECRET" "http://localhost:3000/api/scraper?
 Agregar `?debug=1` incluye el detalle de las consultas y artículos analizados.
 
 En producción se ejecuta desde GitHub Actions (`.github/workflows/scraper.yml`), que necesita los secrets `SCRAPER_URL` y `CRON_SECRET`. El mismo `CRON_SECRET` debe estar configurado en las variables de entorno de Vercel.
+
+### Historial (Supabase)
+
+Si `SUPABASE_URL` y `SUPABASE_SECRET_KEY` están definidas, cada corrida guarda en Postgres las notas evaluadas con su veredicto y el estado de cada sector (`normal`, `possible`, `announced`, `active`, `lifted`). Sin esas variables el historial se omite. Si Supabase falla, el scraper sigue funcionando y la home se sigue sirviendo desde Redis.
+
+El esquema está en `supabase/migrations/`. El CLI de Supabase es una dependencia de desarrollo.
+
+Para probar en local (requiere Docker o Podman; con Podman, antes `systemctl --user start podman.socket`):
+
+```bash
+pnpm supabase start   # muestra la Project URL y la clave Secret
+pnpm supabase stop    # apaga y conserva los datos
+```
+
+En `.env.local`, `SUPABASE_URL` es la URL de la API (`http://127.0.0.1:54321`), no la de Postgres.
+
+Para aplicar el esquema a un proyecto remoto:
+
+```bash
+pnpm supabase login
+pnpm supabase link --project-ref <ref>
+pnpm supabase db push --remote   # sin --remote apunta al stack local
+```
 
 ### Calidad
 

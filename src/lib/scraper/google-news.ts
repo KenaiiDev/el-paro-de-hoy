@@ -2,6 +2,7 @@ import axios from "axios";
 import * as cheerio from "cheerio";
 import { GoogleDecoder } from "google-news-url-decoder";
 import { isTodayInBuenosAires } from "@/lib/time";
+import { domainFromUrl } from "@/lib/history/snapshot";
 import { createThrottle, withRetry } from "@/lib/throttle";
 import { STRIKE_TERMS } from "./classifier";
 import { hasAnyTerm, normalize } from "./text";
@@ -10,6 +11,10 @@ export interface ArticleLink {
   url: string;
   title: string;
   snippet: string;
+  /** Dominio del medio según `<source url>`, o null si el RSS no lo trae. */
+  domain: string | null;
+  /** Fecha de publicación en ISO, o null si falta o no se puede leer. */
+  publishedAt: string | null;
 }
 
 export interface FetchLinksResult {
@@ -71,11 +76,15 @@ function parseSnippetText(rawDescription: string): string {
   return $("body").text().trim();
 }
 
-function isPublishedToday(pubDateStr: string): boolean {
-  if (!pubDateStr) return true;
+function parsePublishedAt(pubDateStr: string): string | null {
+  if (!pubDateStr) return null;
   const pub = new Date(pubDateStr);
-  if (Number.isNaN(pub.getTime())) return true;
-  return isTodayInBuenosAires(pub.toISOString());
+  return Number.isNaN(pub.getTime()) ? null : pub.toISOString();
+}
+
+/** Sin fecha legible la nota se acepta, igual que antes. */
+function isPublishedToday(publishedAt: string | null, now: Date): boolean {
+  return publishedAt === null || isTodayInBuenosAires(publishedAt, now);
 }
 
 export function buildGoogleNewsUrl(query: string): string {
@@ -91,6 +100,10 @@ export async function fetchGoogleNewsLinks(
     { retries: RSS_RETRIES, baseDelayMs: RSS_RETRY_BASE_DELAY_MS, shouldRetry: isRateLimited }
   );
 
+  return parseGoogleNewsFeed(data);
+}
+
+export function parseGoogleNewsFeed(data: string, now: Date = new Date()): FetchLinksResult {
   const $ = cheerio.load(data, { xmlMode: true });
   const items = $("item");
   const rawElementsFound = items.length;
@@ -101,7 +114,8 @@ export async function fetchGoogleNewsLinks(
   items.each((_, el) => {
     const rawHeadline = $(el).find("title").first().text().trim();
     const title = extractTitleFromRssHeadline(rawHeadline);
-    const pubDate = $(el).find("pubDate").text().trim();
+    const publishedAt = parsePublishedAt($(el).find("pubDate").text().trim());
+    const domain = domainFromUrl($(el).find("source").attr("url"));
     const rawDescription = $(el).find("description").text().trim();
     const snippet = parseSnippetText(rawDescription);
 
@@ -109,14 +123,14 @@ export async function fetchGoogleNewsLinks(
       $(el).find("link").text().trim() ||
       $(el).find("guid").text().trim();
 
-    if (!articleUrl || !isPublishedToday(pubDate)) return;
+    if (!articleUrl || !isPublishedToday(publishedAt, now)) return;
 
     if (!headlineMentionsStrike(title)) {
       if (title.length > 0) headlinesRejected.push(rawHeadline);
       return;
     }
 
-    links.push({ url: articleUrl, title, snippet });
+    links.push({ url: articleUrl, title, snippet, domain, publishedAt });
   });
 
   return { links, rawElementsFound, headlinesRejected };

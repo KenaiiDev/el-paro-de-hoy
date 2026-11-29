@@ -40,6 +40,12 @@ export function toBuenosAiresDate(instant: Date = new Date()): CalendarDate {
   };
 }
 
+/** Fecha de Buenos Aires de un instante, como `YYYY-MM-DD`. */
+export function toBuenosAiresIsoDate(instant: Date = new Date()): string {
+  const { year, month, day } = toBuenosAiresDate(instant);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 export function isSameCalendarDate(a: CalendarDate, b: CalendarDate): boolean {
   return a.year === b.year && a.month === b.month && a.day === b.day;
 }
