@@ -178,8 +178,12 @@ export async function GET(request: NextRequest) {
 
   const settled = await mapSettled(SECTORS, SECTOR_CONCURRENCY, async (sector) => {
     const result = await scrapeSector(sector);
-    await SectorService.updateStatus(sector.id, result.status);
-    await history.recordSector(sector.id, result.evaluated);
+    // History keeps what was detected even if the Redis update fails.
+    try {
+      await SectorService.updateStatus(sector.id, result.status);
+    } finally {
+      await history.recordSector(sector.id, result.evaluated);
+    }
     return result;
   });
 
