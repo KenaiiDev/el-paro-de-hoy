@@ -89,3 +89,67 @@ describe("createRunRecorder", () => {
     expect(log).toHaveBeenCalledWith("[history] No se pudo cerrar la corrida:", "red");
   });
 });
+
+describe("history time budget", () => {
+  function clockedStore(callMs: number) {
+    let time = 0;
+    const store = fakeStore({
+      recordSector: vi.fn<ScrapeHistoryStore["recordSector"]>(async () => {
+        time += callMs;
+      }),
+    });
+    return { store, clock: () => time };
+  }
+
+  it("skips remaining sectors once the store has used up the budget", async () => {
+    const log = silentLog();
+    const { store, clock } = clockedStore(6_000);
+    const recorder = await createRunRecorder(store, NOW, log, clock);
+
+    await recorder.recordSector("tren", [ACTIVE]);
+    await recorder.recordSector("subte", [ACTIVE]);
+    await recorder.recordSector("health", [ACTIVE]);
+    await recorder.finish("ok");
+
+    expect(store.recordSector).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith("[history] Time budget exhausted, skipping sector:", "health");
+    expect(store.finishRun).toHaveBeenCalledWith("run-1", "ok");
+  });
+
+  it("records every sector while the store is fast", async () => {
+    const { store, clock } = clockedStore(100);
+    const recorder = await createRunRecorder(store, NOW, silentLog(), clock);
+
+    for (let i = 0; i < 10; i++) await recorder.recordSector("tren", [ACTIVE]);
+
+    expect(store.recordSector).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe("oversized articles", () => {
+  it("truncates long headlines and reasons instead of losing the sector", async () => {
+    const store = fakeStore();
+    const recorder = await createRunRecorder(store, NOW, silentLog());
+
+    await recorder.recordSector("tren", [{ ...ACTIVE, title: "a".repeat(1500), reason: "b".repeat(1500) }]);
+
+    const [article] = vi.mocked(store.recordSector).mock.calls[0][1].articles;
+    expect(article.title).toHaveLength(1000);
+    expect(article.reason).toHaveLength(1000);
+  });
+
+  it("drops articles with an oversized URL and derives the snapshot from the rest", async () => {
+    const log = silentLog();
+    const store = fakeStore();
+    const recorder = await createRunRecorder(store, NOW, log);
+    const oversized = { ...ACTIVE, url: `https://news.google.com/${"x".repeat(2048)}` };
+    const announced: EvaluatedArticle = { ...ACTIVE, url: "https://news.google.com/b", verdict: "announced" };
+
+    await recorder.recordSector("tren", [oversized, announced]);
+
+    const record = vi.mocked(store.recordSector).mock.calls[0][1];
+    expect(record.articles).toEqual([announced]);
+    expect(record.snapshot).toMatchObject({ status: "announced", leadIndex: 0 });
+    expect(log).toHaveBeenCalledWith("[history] Dropped articles with an oversized URL:", "tren: 1");
+  });
+});
