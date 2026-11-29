@@ -11,6 +11,9 @@ import {
   ArticleLink,
 } from "@/lib/scraper/google-news";
 import { SectorStatus } from "@/types/strike";
+import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
+import { EvaluatedArticle } from "@/lib/history/snapshot";
+import { historyStoreFromEnv } from "@/services/history.service";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -38,6 +41,7 @@ interface SectorScrapeResult {
   status: SectorStatus;
   queriesDebug: QueryDebug[];
   articlesDebug: ArticleDebug[];
+  evaluated: EvaluatedArticle[];
 }
 
 function deduplicateByUrl(links: ArticleLink[]): ArticleLink[] {
@@ -76,6 +80,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const isTransport = sector.kind !== "generic";
 
   const articlesDebug: ArticleDebug[] = [];
+  const evaluated: EvaluatedArticle[] = [];
   const affectedLines = new Set<string>();
   let headline: string | undefined;
 
@@ -109,6 +114,14 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     }
 
     articlesDebug.push({ url: article.url, title: article.title, verdict, reason, linesFound });
+    evaluated.push({
+      url: article.url,
+      title: article.title,
+      verdict,
+      reason,
+      domain: article.domain,
+      publishedAt: article.publishedAt,
+    });
 
     if (verdict === "active") {
       headline = headline ?? article.title;
@@ -127,6 +140,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     },
     queriesDebug,
     articlesDebug,
+    evaluated,
   };
 }
 
@@ -160,9 +174,12 @@ export async function GET(request: NextRequest) {
 
   const includeDebug = request.nextUrl.searchParams.get("debug") === "1";
 
+  const history = await createRunRecorder(historyStoreFromEnv());
+
   const settled = await mapSettled(SECTORS, SECTOR_CONCURRENCY, async (sector) => {
     const result = await scrapeSector(sector);
     await SectorService.updateStatus(sector.id, result.status);
+    await history.recordSector(sector.id, result.evaluated);
     return result;
   });
 
@@ -194,7 +211,11 @@ export async function GET(request: NextRequest) {
     }),
   };
 
+  const outcome: RunOutcome =
+    errors.length === 0 ? "ok" : results.length > 0 ? "partial" : "failed";
+  await history.finish(outcome);
+
   // 207: algunos sectores fallaron; 500: fallaron todos.
-  const status = errors.length === 0 ? 200 : results.length > 0 ? 207 : 500;
+  const status = outcome === "ok" ? 200 : outcome === "partial" ? 207 : 500;
   return NextResponse.json(body, { status });
 }
