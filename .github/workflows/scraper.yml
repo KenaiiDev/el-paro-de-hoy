@@ -1,12 +1,8 @@
 name: Scraper Automático
 
+# Scheduled runs come from Upstash QStash (crons "*/20 8-12 * * *" and "0 */3 * * *", UTC):
+# GitHub dropped most scheduled runs. This workflow stays for manual runs.
 on:
-  schedule:
-    # Horarios en UTC (Argentina = UTC-3).
-    # Cada 20 min entre las 5 y las 10 hs, cuando se anuncian la mayoría de los paros.
-    - cron: "*/20 8-12 * * *"
-    # Cada 3 hs el resto del día.
-    - cron: "0 */3 * * *"
   workflow_dispatch:
 
 jobs:
