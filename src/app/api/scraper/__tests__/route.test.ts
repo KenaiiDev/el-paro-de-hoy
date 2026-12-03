@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   updateStatus: vi.fn(),
   recordSector: vi.fn(),
   finishRun: vi.fn(),
+  fetchLinks: vi.fn(),
+  fetchArticle: vi.fn(),
 }));
 
 vi.mock("@/services/sector.service", () => ({
@@ -21,28 +23,56 @@ vi.mock("@/services/history.service", () => ({
   }),
 }));
 
-vi.mock("@/lib/scraper/google-news", () => ({
-  fetchGoogleNewsLinks: async () => ({ links: [], rawElementsFound: 0, headlinesRejected: [] }),
-  fetchArticleText: async () => "",
+vi.mock("@/lib/scraper/google-news", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/scraper/google-news")>()),
+  fetchGoogleNewsLinks: mocks.fetchLinks,
+  fetchArticle: mocks.fetchArticle,
   buildGoogleNewsUrl: () => "https://news.google.com/rss",
 }));
+
+const NO_LINKS = { links: [], rawElementsFound: 0, headlinesRejected: [] };
+
+const BANK_STRIKE = {
+  url: "https://news.google.com/rss/articles/bank",
+  title: "Paro nacional de bancos: empieza hoy la segunda jornada de protesta",
+  snippet: "",
+  domain: "example.com",
+  publishedAt: "2026-12-03T11:00:00.000Z",
+};
+
+function serveBankStrike(articlePublishedAt: string | null) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+  mocks.fetchLinks.mockImplementation(async (query: string) =>
+    query === "paro bancario hoy argentina"
+      ? { links: [BANK_STRIKE], rawElementsFound: 1, headlinesRejected: [] }
+      : NO_LINKS
+  );
+  mocks.fetchArticle.mockResolvedValue({ text: "", publishedAt: articlePublishedAt });
+}
+
+const recordedSector = (id: string) =>
+  mocks.recordSector.mock.calls.map(([, record]) => record).find((r) => r.sectorId === id);
 
 describe("GET /api/scraper", () => {
   beforeEach(() => {
     vi.stubEnv("CRON_SECRET", "");
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.updateStatus.mockImplementation(async (id: string) => {
-      if (id === "tren") throw new Error("redis down");
-    });
+    mocks.fetchLinks.mockResolvedValue(NO_LINKS);
+    mocks.fetchArticle.mockResolvedValue({ text: "", publishedAt: null });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
   it("records a sector in history even when updating Redis fails", async () => {
+    mocks.updateStatus.mockImplementation(async (id: string) => {
+      if (id === "tren") throw new Error("redis down");
+    });
     const response = await GET(new NextRequest("http://localhost/api/scraper"));
 
     const recorded = mocks.recordSector.mock.calls.map(([, record]) => record.sectorId);
@@ -51,5 +81,34 @@ describe("GET /api/scraper", () => {
     expect(response.status).toBe(207);
     expect((await response.json()).errors).toEqual([{ id: "tren", error: "redis down" }]);
     expect(mocks.finishRun).toHaveBeenCalledWith("run-1", "partial");
+  });
+
+  it("does not report a strike from an article the page dates years ago", async () => {
+    serveBankStrike("2022-04-27T03:00:00.000Z");
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: false }));
+    expect(recordedSector("banking").articles[0]).toMatchObject({
+      verdict: "past",
+      reason: "nota reciclada, publicada el 2022-04-27",
+    });
+  });
+
+  it("still reports the strike when the article is from today", async () => {
+    serveBankStrike("2026-12-03T11:00:00.000Z");
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
+    expect(recordedSector("banking").articles[0]).toMatchObject({ verdict: "active" });
+  });
+
+  it("still reports the strike when the article date cannot be read", async () => {
+    serveBankStrike(null);
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
   });
 });

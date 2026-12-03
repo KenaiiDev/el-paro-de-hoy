@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGoogleNewsFeed } from "@/lib/scraper/google-news";
+import { extractPublishedAt, isRecycledArticle, parseGoogleNewsFeed } from "@/lib/scraper/google-news";
 
 const NOW = new Date("2026-11-24T15:00:00Z");
 
@@ -55,5 +55,43 @@ describe("parseGoogleNewsFeed", () => {
     expect(result.links).toEqual([]);
     expect(result.rawElementsFound).toBe(2);
     expect(result.headlinesRejected).toEqual(["Nuevo horario del subte - B"]);
+  });
+});
+
+describe("extractPublishedAt", () => {
+  it("reads the article:published_time meta tag", () => {
+    const html = '<head><meta property="article:published_time" content="2022-04-27T00:00:00-03:00" /></head>';
+    expect(extractPublishedAt(html)).toBe("2022-04-27T03:00:00.000Z");
+  });
+
+  it("falls back to datePublished in JSON-LD, including @graph", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      "@graph": [{ "@type": "WebPage" }, { "@type": "NewsArticle", datePublished: "2026-12-02T08:52:00-03:00" }],
+    })}</script>`;
+    expect(extractPublishedAt(html)).toBe("2026-12-02T11:52:00.000Z");
+  });
+
+  it("returns null when the page has no readable date", () => {
+    expect(extractPublishedAt("<p>sin fecha</p>")).toBeNull();
+    expect(extractPublishedAt('<meta property="article:published_time" content="ayer" />')).toBeNull();
+    expect(extractPublishedAt('<script type="application/ld+json">{broken</script>')).toBeNull();
+  });
+});
+
+describe("isRecycledArticle", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+
+  it("flags an article published before yesterday in Buenos Aires", () => {
+    expect(isRecycledArticle("2022-04-27T03:00:00Z", now)).toBe(true);
+    expect(isRecycledArticle("2026-12-02T02:59:00Z", now)).toBe(true); // Dec 1, 23:59 in Buenos Aires
+  });
+
+  it("keeps articles from today or yesterday, such as an ongoing multi-day strike", () => {
+    expect(isRecycledArticle("2026-12-03T11:00:00Z", now)).toBe(false);
+    expect(isRecycledArticle("2026-12-02T03:00:00Z", now)).toBe(false);
+  });
+
+  it("keeps the article when its date is unknown", () => {
+    expect(isRecycledArticle(null, now)).toBe(false);
   });
 });
