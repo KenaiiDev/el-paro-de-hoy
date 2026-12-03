@@ -35,7 +35,8 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
    - Detecta si el paro es **hoy**, si está **anunciado** para otro día, si ya **pasó**, si fue **levantado** (o hay conciliación obligatoria) o si el sector **no adhiere**.
    - Descarta interrupciones que no son paros (obras, temporal, fallas técnicas), titulares en forma de pregunta y paros de otras provincias en sectores con alcance AMBA.
 4. En transporte, entra al artículo original para confirmar el sector cuando el titular es ambiguo y para extraer las líneas afectadas (colectivos, trenes o subtes, según el sector).
-5. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
+5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior a ayer, se descarta como "nota reciclada".
+6. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
 
 ## Desarrollo local## Desarrollo local
 

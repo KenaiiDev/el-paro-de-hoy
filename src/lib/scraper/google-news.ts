@@ -1,7 +1,7 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
 import { GoogleDecoder } from "google-news-url-decoder";
-import { isTodayInBuenosAires } from "@/lib/time";
+import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
 import { domainFromUrl } from "@/lib/history/snapshot";
 import { createThrottle, withRetry } from "@/lib/throttle";
 import { STRIKE_TERMS } from "./classifier";
@@ -162,13 +162,79 @@ async function resolveRealUrl(googleNewsUrl: string): Promise<string | null> {
   }
 }
 
+export interface FetchedArticle {
+  /** Plain text of the original article, or "" when it could not be fetched. */
+  text: string;
+  /** Publication date declared by the article page, in ISO, or null. */
+  publishedAt: string | null;
+}
+
+const PUBLISHED_META_SELECTORS = [
+  'meta[property="article:published_time"]',
+  'meta[itemprop="datePublished"]',
+  'meta[name="pubdate"]',
+];
+
+function toIso(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function findDatePublished(node: unknown): string | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findDatePublished(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (node === null || typeof node !== "object") return null;
+  const record = node as Record<string, unknown>;
+  return toIso(record.datePublished) ?? findDatePublished(record["@graph"]);
+}
+
+/** Publication date the page declares in its metadata, or null if none is readable. */
+export function extractPublishedAt(html: string): string | null {
+  const $ = cheerio.load(html);
+  for (const selector of PUBLISHED_META_SELECTORS) {
+    const found = toIso($(selector).first().attr("content"));
+    if (found) return found;
+  }
+  for (const script of $('script[type="application/ld+json"]').toArray()) {
+    try {
+      const found = findDatePublished(JSON.parse($(script).text()));
+      if (found) return found;
+    } catch {
+      // Malformed JSON-LD is common; try the next block.
+    }
+  }
+  return null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Devuelve el texto plano del artículo original, o "" si no se pudo obtener.
- * Nunca lanza: el llamador usa el snippet del RSS como respaldo.
+ * Google News sometimes serves years-old articles with a fresh pubDate. An
+ * article the page itself dates before yesterday (Buenos Aires) is recycled.
+ * Yesterday is allowed so an ongoing multi-day strike still counts.
  */
-export async function fetchArticleText(googleNewsUrl: string): Promise<string> {
+export function isRecycledArticle(publishedAt: string | null, now: Date = new Date()): boolean {
+  if (publishedAt === null) return false;
+  const published = new Date(publishedAt);
+  if (Number.isNaN(published.getTime())) return false;
+  const yesterday = toBuenosAiresIsoDate(new Date(now.getTime() - DAY_MS));
+  return toBuenosAiresIsoDate(published) < yesterday;
+}
+
+/**
+ * Fetches the original article. Never throws: an empty text and a null date
+ * mean it could not be fetched, and the caller falls back to the RSS snippet.
+ */
+export async function fetchArticle(googleNewsUrl: string): Promise<FetchedArticle> {
+  const empty: FetchedArticle = { text: "", publishedAt: null };
   const realUrl = await resolveRealUrl(googleNewsUrl);
-  if (!realUrl) return "";
+  if (!realUrl) return empty;
 
   try {
     const { data } = await axios.get(realUrl, {
@@ -177,14 +243,13 @@ export async function fetchArticleText(googleNewsUrl: string): Promise<string> {
       maxRedirects: 5,
     });
 
-    const $ = cheerio.load(data);
+    const html = String(data);
+    const publishedAt = extractPublishedAt(html);
+    const $ = cheerio.load(html);
     $("script, style, nav, header, footer, aside").remove();
-    return $("body").text().replace(/\s+/g, " ").trim();
+    return { text: $("body").text().replace(/\s+/g, " ").trim(), publishedAt };
   } catch (error) {
-    console.warn(
-      `[fetchArticleText] ${realUrl}:`,
-      error instanceof Error ? error.message : error
-    );
-    return "";
+    console.warn("[fetchArticle] %s:", realUrl, error instanceof Error ? error.message : error);
+    return empty;
   }
 }

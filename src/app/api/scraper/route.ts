@@ -6,14 +6,17 @@ import { Verdict, bodyConfirmsSector, classifyHeadline } from "@/lib/scraper/cla
 import { extractAffectedLines } from "@/lib/scraper/line-extractor";
 import {
   fetchGoogleNewsLinks,
-  fetchArticleText,
+  fetchArticle,
   buildGoogleNewsUrl,
+  isRecycledArticle,
   ArticleLink,
+  FetchedArticle,
 } from "@/lib/scraper/google-news";
 import { SectorStatus } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
+import { toBuenosAiresIsoDate } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -70,9 +73,12 @@ async function collectLinksForSector(queries: string[]): Promise<{
   return { links: deduplicateByUrl(allLinks), queriesDebug };
 }
 
-async function fetchBody(article: ArticleLink): Promise<string> {
-  const fetched = await fetchArticleText(article.url);
-  return fetched.length > article.snippet.length ? fetched : article.snippet;
+async function fetchPage(article: ArticleLink): Promise<FetchedArticle> {
+  const fetched = await fetchArticle(article.url);
+  return {
+    text: fetched.text.length > article.snippet.length ? fetched.text : article.snippet,
+    publishedAt: fetched.publishedAt,
+  };
 }
 
 async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
@@ -89,25 +95,28 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     let { verdict, reason } = classification;
     let linesFound = 0;
 
-    const needsBody =
+    let page: FetchedArticle | undefined;
+    const loadPage = async () => (page ??= await fetchPage(article));
+
+    const needsSectorConfirmation =
       isTransport &&
-      (verdict === "active" ||
-        (verdict === "possible" &&
-          classification.strength === "weak" &&
-          classification.timing === "today"));
+      verdict === "possible" &&
+      classification.strength === "weak" &&
+      classification.timing === "today";
 
-    if (needsBody) {
-      const body = await fetchBody(article);
+    if (needsSectorConfirmation && bodyConfirmsSector((await loadPage()).text, sector)) {
+      verdict = "active";
+      reason = "paro de transporte hoy, confirmado en el cuerpo de la nota";
+    }
 
-      if (verdict === "possible") {
-        if (bodyConfirmsSector(body, sector)) {
-          verdict = "active";
-          reason = "paro de transporte hoy, confirmado en el cuerpo de la nota";
-        }
-      }
-
-      if (verdict === "active") {
-        const lines = extractAffectedLines(body, sector.kind);
+    if (verdict === "active") {
+      // Every active verdict opens the article: its own date exposes recycled notes.
+      const { text, publishedAt } = await loadPage();
+      if (publishedAt !== null && isRecycledArticle(publishedAt)) {
+        verdict = "past";
+        reason = `nota reciclada, publicada el ${toBuenosAiresIsoDate(new Date(publishedAt))}`;
+      } else if (isTransport) {
+        const lines = extractAffectedLines(text, sector.kind);
         lines.forEach((l) => affectedLines.add(l));
         linesFound = lines.length;
       }
