@@ -69,7 +69,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" "http://localhost:3000/api/scraper?
 
 Agregar `?debug=1` incluye el detalle de las consultas y artículos analizados.
 
-En producción lo disparan tres schedules de Upstash QStash, en UTC: `*/20 8-12 * * *` (mañana, cada 20 min), `0,30 13-23 * * *` (día, cada 30 min) y `0 */3 * * *` (resto del día). Todos usan método `GET`, 1 reintento y el header `Upstash-Forward-Authorization: Bearer <CRON_SECRET>`. Para correrlo a mano está el workflow de GitHub Actions (`.github/workflows/scraper.yml`), que necesita los secrets `SCRAPER_URL` y `CRON_SECRET`. El mismo `CRON_SECRET` debe estar en Vercel, en QStash y en GitHub.
+En producción lo disparan tres schedules de Upstash QStash, en UTC: `*/20 8-12 * * *` (mañana, cada 20 min), `0,30 13-23 * * *` (día, cada 30 min) y `0 0,3,6 * * *` (noche, cada 3 h; no se superpone con los otros dos). Todos usan método `GET`, 1 reintento y el header `Upstash-Forward-Authorization: Bearer <CRON_SECRET>`. Para correrlo a mano está el workflow de GitHub Actions (`.github/workflows/scraper.yml`), que necesita los secrets `SCRAPER_URL` y `CRON_SECRET`. El mismo `CRON_SECRET` debe estar en Vercel, en QStash y en GitHub.
 
 ### Historial (Supabase)
 
