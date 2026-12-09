@@ -105,6 +105,7 @@ export const SECTORS: readonly SectorConfig[] = [
       "paro docente hoy amba",
       "paro educación hoy buenos aires",
       "paro escuelas hoy amba",
+      "paro universitario hoy",
     ],
     scope: "AMBA",
     strongKeywords: [
