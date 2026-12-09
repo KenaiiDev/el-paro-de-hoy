@@ -1,7 +1,7 @@
 import { SectorId } from "@/types/strike";
 
 /** Qué extractor de líneas aplica al sector. */
-export type SectorKind = "bus" | "train" | "subway" | "generic";
+export type SectorKind = "bus" | "train" | "subway" | "education" | "generic";
 
 export interface SectorConfig {
   id: SectorId;
@@ -100,7 +100,7 @@ export const SECTORS: readonly SectorConfig[] = [
   {
     id: "education",
     name: "Educación",
-    kind: "generic",
+    kind: "education",
     queries: [
       "paro docente hoy amba",
       "paro educación hoy buenos aires",
@@ -121,7 +121,7 @@ export const SECTORS: readonly SectorConfig[] = [
       "conadu",
     ],
     weakKeywords: ["educacion", "educativo"],
-    affectedLabel: "establecimientos",
+    affectedLabel: "niveles",
   },
   {
     id: "health",

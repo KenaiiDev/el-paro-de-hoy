@@ -83,7 +83,9 @@ async function fetchPage(article: ArticleLink): Promise<FetchedArticle> {
 
 async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const { links, queriesDebug } = await collectLinksForSector(sector.queries);
-  const isTransport = sector.kind !== "generic";
+  const isTransport = sector.kind === "bus" || sector.kind === "train" || sector.kind === "subway";
+  // Transport lists lines and education lists school levels, gathered from every active article.
+  const listsAffected = sector.kind !== "generic";
 
   const articlesDebug: ArticleDebug[] = [];
   const evaluated: EvaluatedArticle[] = [];
@@ -115,8 +117,10 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       if (publishedAt !== null && isRecycledArticle(publishedAt)) {
         verdict = "past";
         reason = `nota reciclada, publicada el ${toBuenosAiresIsoDate(new Date(publishedAt))}`;
-      } else if (isTransport) {
-        const lines = extractAffectedLines(text, sector.kind);
+      } else if (listsAffected) {
+        // A level often appears only in the headline ("Paro universitario hoy").
+        const source = sector.kind === "education" ? `${article.title}. ${text}` : text;
+        const lines = extractAffectedLines(source, sector.kind);
         lines.forEach((l) => affectedLines.add(l));
         linesFound = lines.length;
       }
@@ -134,8 +138,8 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
 
     if (verdict === "active") {
       headline = headline ?? article.title;
-      // Para sectores genéricos alcanza con una nota; en transporte seguimos juntando líneas.
-      if (!isTransport) break;
+      // Para sectores genéricos alcanza con una nota; en el resto seguimos juntando afectados.
+      if (!listsAffected) break;
     }
   }
 
