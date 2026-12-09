@@ -109,6 +109,21 @@ function extractSubwayLines(context: string): string[] {
 }
 
 /**
+ * School levels in display order. Plural "primarias" alone means primary
+ * elections and "secundarios" alone means side effects, so both need a noun.
+ */
+const EDUCATION_LEVELS: [string, RegExp][] = [
+  ["Nivel inicial", /\b(?:nivel inicial|jardin(?:es)? de infantes|jardines|preescolar)\b/i],
+  ["Primaria", /\b(?:primaria|(?:escuelas?|nivel|educacion) primari[ao]s?)\b/i],
+  ["Secundaria", /\b(?:secundaria|(?:escuelas?|colegios?|nivel|educacion) secundari[ao]s?)\b/i],
+  ["Universitario", /\b(?:universidad(?:es)?|universitari[ao]s?|conadu|facultad(?:es)?|uba)\b/i],
+];
+
+function extractEducationLevels(context: string): string[] {
+  return EDUCATION_LEVELS.filter(([, pattern]) => pattern.test(context)).map(([level]) => level);
+}
+
+/**
  * Extrae las líneas afectadas del cuerpo de una nota, según el tipo de transporte.
  * Sólo mira el texto cercano a menciones de paro/servicio interrumpido.
  */
@@ -119,6 +134,11 @@ export function extractAffectedLines(rawContent: string, kind: SectorKind): stri
   const context = extractStrikeContext(content);
   if (!context) return [];
 
-  const extractors = { bus: extractBusLines, train: extractTrainLines, subway: extractSubwayLines };
+  const extractors = {
+    bus: extractBusLines,
+    train: extractTrainLines,
+    subway: extractSubwayLines,
+    education: extractEducationLevels,
+  };
   return Array.from(new Set(extractors[kind](context)));
 }

@@ -12,6 +12,7 @@ La app consulta y procesa noticias de Google en tiempo real buscando informació
 
 - **SI** o **NO** hay paro en cada uno de los sectores monitoreados: Colectivos, Trenes, Subtes, Aeronáutico, Educación, Salud, Administración Pública, Bancarios, Recolección y Logística, Justicia.
 - **Qué líneas están afectadas** (específico para sectores de transporte como colectivos, trenes y subtes).
+- **Qué niveles educativos están afectados** (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
 - **Última actualización**, mostrada de forma relativa ("hace x tiempo") para mayor claridad.
 
 La aplicación incluye un contador de "sectores afectados" en la cabecera si hay paros activos, y su favicon es dinámico: 🔴 rojo si hay paro en algún sector, 🟢 verde si todo funciona con normalidad.
@@ -110,6 +111,8 @@ El extractor de líneas reconoce distintos formatos de mención en el texto:
 - "tren Roca" o "línea Sarmiento"
 
 Ignora horarios y fechas ("entre las 10 y 14 horas") y las secciones de notas relacionadas de los portales.
+
+En Educación, el mismo mecanismo detecta los niveles afectados en el titular y el cuerpo de la nota: "nivel inicial" o "jardines", "primaria", "secundaria", y "universidad", "universitario", "CONADU" o "UBA". "Las primarias" (elecciones) y "efectos secundarios" no cuentan. Si la nota no menciona ningún nivel, el paro se muestra sin detalle.
 
 El clasificador se prueba con un conjunto de titulares etiquetados en `src/lib/scraper/__tests__/headlines.fixtures.ts`. Al correr `pnpm test` se informan la precisión y el recall sobre ese conjunto. Para agregar un caso nuevo (por ejemplo, un falso positivo detectado en producción), sumá el titular con el veredicto esperado por sector.
 

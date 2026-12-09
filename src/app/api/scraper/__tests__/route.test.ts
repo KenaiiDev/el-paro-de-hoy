@@ -111,4 +111,35 @@ describe("GET /api/scraper", () => {
 
     expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
   });
+
+  it("reports the school levels an education strike affects, across articles", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
+    const article = (id: string, title: string) => ({
+      url: `https://news.google.com/rss/articles/${id}`,
+      title,
+      snippet: "",
+      domain: "example.com",
+      publishedAt: "2026-12-09T11:00:00.000Z",
+    });
+    mocks.fetchLinks.mockImplementation(async (query: string) =>
+      query === "paro docente hoy amba"
+        ? {
+            links: [
+              article("uni", "Paro universitario hoy: no hay clases en la UBA"),
+              article("school", "Paro docente hoy en escuelas secundarias del conurbano"),
+            ],
+            rawElementsFound: 2,
+            headlinesRejected: [],
+          }
+        : NO_LINKS
+    );
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith(
+      "education",
+      expect.objectContaining({ isStrikeActive: true, affectedLines: ["Universitario", "Secundaria"] })
+    );
+  });
 });

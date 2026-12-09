@@ -78,3 +78,36 @@ describe("extractAffectedLines: sectores genéricos", () => {
     expect(extractAffectedLines("Paro en la línea 60", "generic")).toEqual([]);
   });
 });
+
+describe("extractAffectedLines: education levels", () => {
+  it("detects a university strike", () => {
+    expect(
+      extractAffectedLines("Paro universitario hoy: CONADU para en todas las universidades nacionales.", "education")
+    ).toEqual(["Universitario"]);
+  });
+
+  it("detects school levels in a fixed order", () => {
+    expect(
+      extractAffectedLines(
+        "El paro docente afecta a escuelas secundarias, al nivel inicial y a la primaria.",
+        "education"
+      )
+    ).toEqual(["Nivel inicial", "Primaria", "Secundaria"]);
+  });
+
+  it("returns nothing when the article names no level", () => {
+    expect(extractAffectedLines("Paro docente hoy: SUTEBA no da clases en la provincia.", "education")).toEqual([]);
+  });
+
+  it("does not mistake primary elections or side effects for school levels", () => {
+    expect(
+      extractAffectedLines("El paro de docentes coincide con las primarias y tuvo efectos secundarios.", "education")
+    ).toEqual([]);
+  });
+
+  it("ignores levels mentioned only in related articles", () => {
+    expect(
+      extractAffectedLines("Paro docente hoy en la provincia. Notas relacionadas: paro en la universidad", "education")
+    ).toEqual([]);
+  });
+});
