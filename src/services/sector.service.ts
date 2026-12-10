@@ -39,6 +39,11 @@ export const SectorService = {
     }
   },
 
+  /** The status last written for a sector, read straight from Redis (no cache). */
+  async getStatus(id: SectorId): Promise<SectorStatus | null> {
+    return redis.get<SectorStatus>(cacheKey(id));
+  },
+
   async updateStatus(id: SectorId, data: SectorStatus): Promise<void> {
     await redis.set(cacheKey(id), data, { ex: STATUS_TTL_SECONDS });
   },

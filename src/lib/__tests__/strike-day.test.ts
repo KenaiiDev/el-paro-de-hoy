@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { keepTodaysStrike } from "@/lib/strike-day";
+import { SectorStatus } from "@/types/strike";
+
+const NOW = new Date("2026-12-04T18:00:00Z"); // 15:00 in Buenos Aires
+
+const status = (overrides: Partial<SectorStatus>): SectorStatus => ({
+  id: "justice",
+  isStrikeActive: false,
+  affectedLines: [],
+  lastUpdate: NOW.toISOString(),
+  ...overrides,
+});
+
+const morningStrike = status({
+  isStrikeActive: true,
+  headline: "Hoy hay paro nacional de trabajadores judiciales",
+  lastUpdate: "2026-12-04T12:00:00Z",
+});
+
+describe("keepTodaysStrike", () => {
+  it("keeps a strike detected earlier today when the run finds nothing", () => {
+    const current = status({});
+
+    expect(keepTodaysStrike(morningStrike, current, { lifted: false, now: NOW })).toEqual({
+      ...morningStrike,
+      lastUpdate: current.lastUpdate,
+    });
+  });
+
+  it("drops the strike when the run finds it was lifted", () => {
+    const current = status({});
+
+    expect(keepTodaysStrike(morningStrike, current, { lifted: true, now: NOW })).toEqual(current);
+  });
+
+  it("drops a strike detected on a previous day", () => {
+    const yesterday = { ...morningStrike, lastUpdate: "2026-12-03T23:30:00Z" };
+    const current = status({});
+
+    expect(keepTodaysStrike(yesterday, current, { lifted: false, now: NOW })).toEqual(current);
+  });
+
+  it("uses the current run when there is no previous status", () => {
+    const current = status({});
+
+    expect(keepTodaysStrike(null, current, { lifted: false, now: NOW })).toEqual(current);
+  });
+
+  it("keeps the affected items found earlier today when the strike is still active", () => {
+    const earlier = status({
+      id: "colectivo",
+      isStrikeActive: true,
+      affectedLines: ["60", "152"],
+      headline: "Paro de colectivos hoy",
+      lastUpdate: "2026-12-04T12:00:00Z",
+    });
+    const current = status({
+      id: "colectivo",
+      isStrikeActive: true,
+      affectedLines: ["152", "29"],
+      headline: "Sigue el paro de colectivos",
+    });
+
+    expect(keepTodaysStrike(earlier, current, { lifted: false, now: NOW })).toEqual({
+      ...current,
+      affectedLines: ["152", "29", "60"],
+    });
+  });
+
+  it("does not add items from a strike detected on a previous day", () => {
+    const yesterday = status({
+      id: "colectivo",
+      isStrikeActive: true,
+      affectedLines: ["60"],
+      lastUpdate: "2026-12-03T23:30:00Z",
+    });
+    const current = status({ id: "colectivo", isStrikeActive: true, affectedLines: ["29"] });
+
+    expect(keepTodaysStrike(yesterday, current, { lifted: false, now: NOW })).toEqual(current);
+  });
+});
