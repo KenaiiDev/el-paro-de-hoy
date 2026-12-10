@@ -93,6 +93,11 @@ export const HEADLINE_FIXTURES: HeadlineFixture[] = [
   // --- Titulares en forma de pregunta -------------------------------------
   { title: "¿Hay paro de colectivos hoy, jueves 26 de noviembre?", expected: { colectivo: "possible" } },
   { title: "Paro de colectivos hoy: ¿qué líneas funcionan?", expected: { colectivo: "active" } },
+  // Questions written without the opening "¿" are still questions.
+  { title: "Hay paro docente hoy?", expected: { education: "possible" } },
+  { title: "Hay clases hoy? Paro universitario en la UBA", expected: { education: "possible" } },
+  { title: "¿Hay clases hoy? Paro universitario en la UBA", expected: { education: "possible" } },
+  { title: "Paro de colectivos hoy: qué líneas funcionan?", expected: { colectivo: "active" } },
 
   // --- Otras jurisdicciones (sectores con alcance AMBA) --------------------
   { title: "Paro de colectivos en Córdoba hoy: no hay servicio urbano", expected: { colectivo: "irrelevant" } },
