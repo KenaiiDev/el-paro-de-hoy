@@ -38,6 +38,7 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
 4. En transporte, entra al artículo original para confirmar el sector cuando el titular es ambiguo y para extraer las líneas afectadas (colectivos, trenes o subtes, según el sector).
 5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior a ayer, se descarta como "nota reciclada".
 6. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
+7. Un paro detectado se mantiene hasta la medianoche de Buenos Aires, aunque la nota deje de aparecer en Google News en las corridas siguientes. Sólo se quita antes si una corrida encuentra que el paro fue levantado. Si una corrida posterior vuelve a detectarlo, suma las líneas o niveles nuevos a los ya detectados. El historial de Supabase guarda lo que detectó cada corrida por separado.
 
 ## Desarrollo local## Desarrollo local
 

@@ -5,6 +5,7 @@ import { SECTORS } from "@/lib/sectors";
 
 const mocks = vi.hoisted(() => ({
   updateStatus: vi.fn(),
+  getStatus: vi.fn(),
   recordSector: vi.fn(),
   finishRun: vi.fn(),
   fetchLinks: vi.fn(),
@@ -12,7 +13,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/services/sector.service", () => ({
-  SectorService: { updateStatus: mocks.updateStatus, invalidateCache: vi.fn() },
+  SectorService: {
+    updateStatus: mocks.updateStatus,
+    getStatus: mocks.getStatus,
+    invalidateCache: vi.fn(),
+  },
 }));
 
 vi.mock("@/services/history.service", () => ({
@@ -59,6 +64,7 @@ describe("GET /api/scraper", () => {
     vi.stubEnv("CRON_SECRET", "");
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.fetchLinks.mockResolvedValue(NO_LINKS);
+    mocks.getStatus.mockResolvedValue(null);
     mocks.fetchArticle.mockResolvedValue({ text: "", publishedAt: null });
   });
 
@@ -141,5 +147,63 @@ describe("GET /api/scraper", () => {
       "education",
       expect.objectContaining({ isStrikeActive: true, affectedLines: ["Universitario", "Secundaria"] })
     );
+  });
+
+  describe("a strike detected earlier today", () => {
+    const MORNING_BANK_STRIKE = {
+      id: "banking",
+      isStrikeActive: true,
+      affectedLines: [],
+      headline: BANK_STRIKE.title,
+      lastUpdate: "2026-12-03T10:00:00.000Z",
+    };
+
+    const savedStatus = (id: string) =>
+      mocks.updateStatus.mock.calls.find(([sectorId]) => sectorId === id)?.[1];
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-03T15:00:00Z"));
+      mocks.getStatus.mockImplementation(async (id: string) =>
+        id === "banking" ? MORNING_BANK_STRIKE : null
+      );
+    });
+
+    it("stays active when this run finds no article about it", async () => {
+      const response = await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(response.status).toBe(200);
+      expect(savedStatus("banking")).toMatchObject({
+        isStrikeActive: true,
+        headline: BANK_STRIKE.title,
+        lastUpdate: "2026-12-03T15:00:00.000Z",
+      });
+      expect(savedStatus("justice")).toMatchObject({ isStrikeActive: false });
+    });
+
+    it("ends when this run finds the strike was lifted", async () => {
+      mocks.fetchLinks.mockImplementation(async (query: string) =>
+        query === "paro bancario hoy argentina"
+          ? {
+              links: [{ ...BANK_STRIKE, title: "La Bancaria levantó el paro de hoy" }],
+              rawElementsFound: 1,
+              headlinesRejected: [],
+            }
+          : NO_LINKS
+      );
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(savedStatus("banking")).toMatchObject({ isStrikeActive: false });
+    });
+
+    it("falls back to this run's result when the previous status cannot be read", async () => {
+      mocks.getStatus.mockRejectedValue(new Error("redis down"));
+
+      const response = await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(response.status).toBe(200);
+      expect(savedStatus("banking")).toMatchObject({ isStrikeActive: false });
+    });
   });
 });

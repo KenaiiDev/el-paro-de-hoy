@@ -12,11 +12,12 @@ import {
   ArticleLink,
   FetchedArticle,
 } from "@/lib/scraper/google-news";
-import { SectorStatus } from "@/types/strike";
+import { SectorId, SectorStatus } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
 import { toBuenosAiresIsoDate } from "@/lib/time";
+import { keepTodaysStrike } from "@/lib/strike-day";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -157,6 +158,16 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   };
 }
 
+/** Without the previous status the run still reports what it found itself. */
+async function readPreviousStatus(id: SectorId): Promise<SectorStatus | null> {
+  try {
+    return await SectorService.getStatus(id);
+  } catch (error) {
+    console.error(`[scraper] Could not read the previous status of ${id}:`, error);
+    return null;
+  }
+}
+
 type AuthResult = { ok: true } | { ok: false; status: number; error: string };
 
 /**
@@ -193,6 +204,9 @@ export async function GET(request: NextRequest) {
     const result = await scrapeSector(sector);
     // History keeps what was detected even if the Redis update fails.
     try {
+      const previous = await readPreviousStatus(sector.id);
+      const lifted = result.evaluated.some((a) => a.verdict === "lifted");
+      result.status = keepTodaysStrike(previous, result.status, { lifted, now: new Date() });
       await SectorService.updateStatus(sector.id, result.status);
     } finally {
       await history.recordSector(sector.id, result.evaluated);
