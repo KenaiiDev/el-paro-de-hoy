@@ -1,6 +1,6 @@
 "use client";
 
-import type { SectorConfig } from "@/lib/sectors";
+import { formatAffectedCount, type SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
 
 interface SectorCardProps {
@@ -61,10 +61,10 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
             aria-label={
               expanded
                 ? "Ocultar detalle"
-                : `Ver detalle (${affectedLines.length} ${sector.affectedLabel})`
+                : `Ver detalle (${formatAffectedCount(affectedLines.length, sector)})`
             }
           >
-            {expanded ? "Ocultar" : `${affectedLines.length} ${sector.affectedLabel}`}
+            {expanded ? "Ocultar" : formatAffectedCount(affectedLines.length, sector)}
           </button>
         )}
         {!status && (

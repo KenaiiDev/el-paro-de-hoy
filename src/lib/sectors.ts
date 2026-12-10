@@ -19,7 +19,10 @@ export interface SectorConfig {
    * (p.ej. "transporte" puede ser colectivos, trenes o subtes).
    */
   weakKeywords: string[];
+  /** Plural label for the affected items, shown next to their count. */
   affectedLabel: string;
+  /** Singular form of `affectedLabel`, used when exactly one item is affected. */
+  affectedLabelOne: string;
 }
 
 export const SECTORS: readonly SectorConfig[] = [
@@ -32,6 +35,7 @@ export const SECTORS: readonly SectorConfig[] = [
     strongKeywords: ["colectivo", "uta", "chofer", "choferes", "bondi"],
     weakKeywords: ["transporte", "transporte publico"],
     affectedLabel: "líneas",
+    affectedLabelOne: "línea",
   },
   {
     id: "tren",
@@ -58,6 +62,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: ["transporte", "transporte publico"],
     affectedLabel: "líneas",
+    affectedLabelOne: "línea",
   },
   {
     id: "subte",
@@ -68,6 +73,7 @@ export const SECTORS: readonly SectorConfig[] = [
     strongKeywords: ["subte", "premetro", "metrodelegados", "agtsyp", "emova"],
     weakKeywords: ["transporte", "transporte publico"],
     affectedLabel: "líneas",
+    affectedLabelOne: "línea",
   },
   {
     id: "aeronautic",
@@ -96,6 +102,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: ["aereo"],
     affectedLabel: "aerolíneas",
+    affectedLabelOne: "aerolínea",
   },
   {
     id: "education",
@@ -123,6 +130,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: ["educacion", "educativo"],
     affectedLabel: "niveles",
+    affectedLabelOne: "nivel",
   },
   {
     id: "health",
@@ -147,6 +155,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: ["pami", "ioma", "guardia"],
     affectedLabel: "establecimientos",
+    affectedLabelOne: "establecimiento",
   },
   {
     id: "public-admin",
@@ -169,6 +178,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: ["estado", "estatal"],
     affectedLabel: "dependencias",
+    affectedLabelOne: "dependencia",
   },
   {
     id: "banking",
@@ -183,6 +193,7 @@ export const SECTORS: readonly SectorConfig[] = [
     strongKeywords: ["bancario", "banco", "la bancaria", "asociacion bancaria"],
     weakKeywords: [],
     affectedLabel: "entidades",
+    affectedLabelOne: "entidad",
   },
   {
     id: "logistics",
@@ -197,6 +208,7 @@ export const SECTORS: readonly SectorConfig[] = [
     strongKeywords: ["recoleccion", "basura", "residuos", "recolectores", "camioneros"],
     weakKeywords: ["logistica"],
     affectedLabel: "sectores",
+    affectedLabelOne: "sector",
   },
   {
     id: "justice",
@@ -219,6 +231,7 @@ export const SECTORS: readonly SectorConfig[] = [
     ],
     weakKeywords: [],
     affectedLabel: "dependencias",
+    affectedLabelOne: "dependencia",
   },
 ] as const;
 
@@ -226,4 +239,9 @@ export function getSector(id: SectorId): SectorConfig {
   const sector = SECTORS.find((s) => s.id === id);
   if (!sector) throw new Error(`Sector desconocido: ${id}`);
   return sector;
+}
+
+/** "1 nivel", "3 líneas": the count of affected items with the matching label. */
+export function formatAffectedCount(count: number, sector: SectorConfig): string {
+  return `${count} ${count === 1 ? sector.affectedLabelOne : sector.affectedLabel}`;
 }
