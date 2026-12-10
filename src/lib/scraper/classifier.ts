@@ -159,9 +159,12 @@ function isOutsideAmba(text: string): boolean {
   return OTHER_JURISDICTION_REGEX.test(text);
 }
 
-/** Partes del titular escritas como pregunta: "¿Hay paro hoy?". */
+/**
+ * Headline parts written as a question: "¿Hay paro hoy?". Many outlets drop the
+ * opening "¿" ("Hay paro hoy?"), so a sentence that only ends in "?" counts too.
+ */
 function questionSpans(headline: string): string[] {
-  return (headline.match(/¿[^?]*\?/g) ?? []).map(normalize);
+  return (headline.match(/¿[^?]*\?|[^?¿.:;!¡|]+\?/g) ?? []).map(normalize);
 }
 
 function hasStrikeTerm(segment: string): boolean {
