@@ -80,3 +80,53 @@ describe("keepTodaysStrike", () => {
     expect(keepTodaysStrike(yesterday, current, { lifted: false, now: NOW })).toEqual(current);
   });
 });
+
+describe("keepTodaysStrike with announced strikes", () => {
+  // NOW is Friday 04/12/2026.
+  const announcement = (date: string) => ({
+    date,
+    headline: `Paro judicial el ${date}`,
+    url: `https://example.com/${date}`,
+  });
+
+  it("keeps an earlier announcement this run no longer finds while its day is ahead", () => {
+    const previous = status({ announced: announcement("2026-12-09"), lastUpdate: "2026-12-02T12:00:00Z" });
+    const current = status({});
+
+    expect(keepTodaysStrike(previous, current, { lifted: false, now: NOW })).toEqual({
+      ...current,
+      announced: announcement("2026-12-09"),
+    });
+  });
+
+  it("drops an earlier announcement once its day arrives", () => {
+    const previous = status({ announced: announcement("2026-12-04"), lastUpdate: "2026-12-02T12:00:00Z" });
+    const current = status({});
+
+    expect(keepTodaysStrike(previous, current, { lifted: false, now: NOW })).toEqual(current);
+  });
+
+  it("drops an earlier announcement when this run finds the strike was lifted", () => {
+    const previous = status({ announced: announcement("2026-12-09"), lastUpdate: "2026-12-02T12:00:00Z" });
+    const current = status({});
+
+    expect(keepTodaysStrike(previous, current, { lifted: true, now: NOW })).toEqual(current);
+  });
+
+  it("uses this run's announcement over an earlier one", () => {
+    const previous = status({ announced: announcement("2026-12-09"), lastUpdate: "2026-12-02T12:00:00Z" });
+    const current = status({ announced: announcement("2026-12-07") });
+
+    expect(keepTodaysStrike(previous, current, { lifted: false, now: NOW })).toEqual(current);
+  });
+
+  it("keeps this run's announcement while keeping today's strike", () => {
+    const current = status({ announced: announcement("2026-12-09") });
+
+    expect(keepTodaysStrike(morningStrike, current, { lifted: false, now: NOW })).toEqual({
+      ...morningStrike,
+      lastUpdate: current.lastUpdate,
+      announced: announcement("2026-12-09"),
+    });
+  });
+});
