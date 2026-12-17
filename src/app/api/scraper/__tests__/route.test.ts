@@ -110,6 +110,63 @@ describe("GET /api/scraper", () => {
     expect(recordedSector("banking").articles[0]).toMatchObject({ verdict: "active" });
   });
 
+  it("reports a strike announced days ago for today, read from the announcement", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T12:00:00Z")); // Thursday
+    const announcement = {
+      ...BANK_STRIKE,
+      title: "Paro nacional de bancos el jueves 3 de diciembre",
+      publishedAt: "2026-12-01T15:00:00.000Z",
+    };
+    mocks.fetchLinks.mockImplementation(async (query: string) =>
+      query === "paro bancario hoy argentina"
+        ? { links: [announcement], rawElementsFound: 1, headlinesRejected: [] }
+        : NO_LINKS
+    );
+    mocks.fetchArticle.mockResolvedValue({ text: "", publishedAt: "2026-12-01T14:00:00.000Z" });
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
+    expect(recordedSector("banking").articles[0]).toMatchObject({ verdict: "active" });
+  });
+
+  it("does not report yesterday's 'hoy' as a strike today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+    const yesterdays = { ...BANK_STRIKE, title: "Paro nacional de bancos hoy", publishedAt: "2026-12-02T15:00:00.000Z" };
+    mocks.fetchLinks.mockImplementation(async (query: string) =>
+      query === "paro bancario hoy argentina"
+        ? { links: [yesterdays], rawElementsFound: 1, headlinesRejected: [] }
+        : NO_LINKS
+    );
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: false }));
+    expect(recordedSector("banking").articles[0]).toMatchObject({ verdict: "past" });
+  });
+
+  it("reads today's articles before older ones when there are more than it evaluates", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T12:00:00Z"));
+    const older = Array.from({ length: 8 }, (_, i) => ({
+      ...BANK_STRIKE,
+      url: `https://news.google.com/rss/articles/old-${i}`,
+      title: `Bancos: cambios en la atención al público ${i}, sin paro`,
+      publishedAt: "2026-12-01T15:00:00.000Z",
+    }));
+    mocks.fetchLinks.mockImplementation(async (query: string) =>
+      query === "paro bancario hoy argentina"
+        ? { links: [...older, BANK_STRIKE], rawElementsFound: 9, headlinesRejected: [] }
+        : NO_LINKS
+    );
+
+    await GET(new NextRequest("http://localhost/api/scraper"));
+
+    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
+  });
+
   it("still reports the strike when the article date cannot be read", async () => {
     serveBankStrike(null);
 

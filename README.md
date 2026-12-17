@@ -28,15 +28,15 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
 
 ## Cómo funciona
 
-1. Busca en Google News artículos del día utilizando consultas específicas para cada sector (ej: "paro colectivos hoy amba", "paro bancarios hoy argentina", "paro docentes hoy amba").
+1. Busca en Google News artículos de hoy y de los dos días anteriores (para leer paros anunciados con anticipación) utilizando consultas específicas para cada sector (ej: "paro colectivos hoy amba", "paro bancarios hoy argentina", "paro docentes hoy amba").
 2. Filtra los titulares que mencionan una medida de fuerza o una interrupción de servicio.
 3. Clasifica cada titular para el sector con un clasificador basado en reglas (`src/lib/scraper/classifier.ts`):
    - Compara palabras completas sin tildes, así "paro" no coincide con "amparo" ni "ate" con "debate".
    - Distingue palabras clave **fuertes** del sector ("colectivos", "UTA") de las **débiles** ("transporte"), y exige que el sector y el paro aparezcan en la misma frase del titular.
-   - Detecta si el paro es **hoy**, si está **anunciado** para otro día, si ya **pasó**, si fue **levantado** (o hay conciliación obligatoria) o si el sector **no adhiere**.
+   - Detecta si el paro es **hoy**, si está **anunciado** para otro día, si ya **pasó**, si fue **levantado** (o hay conciliación obligatoria) o si el sector **no adhiere**. "Hoy", "mañana" y los días de la semana se interpretan desde la fecha de publicación de cada nota: un "paro mañana" publicado ayer es un paro de hoy.
    - Descarta interrupciones que no son paros (obras, temporal, fallas técnicas), titulares en forma de pregunta y paros de otras provincias en sectores con alcance AMBA.
 4. En transporte, entra al artículo original para confirmar el sector cuando el titular es ambiguo y para extraer las líneas afectadas (colectivos, trenes o subtes, según el sector).
-5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior a ayer, se descarta como "nota reciclada".
+5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior al día previo a su fecha en Google News, se descarta como "nota reciclada".
 6. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
 7. Un paro detectado se mantiene hasta la medianoche de Buenos Aires, aunque la nota deje de aparecer en Google News en las corridas siguientes. Sólo se quita antes si una corrida encuentra que el paro fue levantado. Si una corrida posterior vuelve a detectarlo, suma las líneas o niveles nuevos a los ya detectados. El historial de Supabase guarda lo que detectó cada corrida por separado.
 

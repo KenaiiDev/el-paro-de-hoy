@@ -1,7 +1,7 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
 import { GoogleDecoder } from "google-news-url-decoder";
-import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
+import { toBuenosAiresIsoDate } from "@/lib/time";
 import { domainFromUrl } from "@/lib/history/snapshot";
 import { createThrottle, withRetry } from "@/lib/throttle";
 import { STRIKE_TERMS } from "./classifier";
@@ -82,9 +82,20 @@ function parsePublishedAt(pubDateStr: string): string | null {
   return Number.isNaN(pub.getTime()) ? null : pub.toISOString();
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Articles from today and the two previous days (Buenos Aires) are read, so a
+ * strike announced in advance is still found on its day. The classifier reads
+ * "hoy" and "mañana" from each article's own date.
+ */
+const MAX_ARTICLE_AGE_DAYS = 2;
+
 /** Sin fecha legible la nota se acepta, igual que antes. */
-function isPublishedToday(publishedAt: string | null, now: Date): boolean {
-  return publishedAt === null || isTodayInBuenosAires(publishedAt, now);
+function isRecentArticle(publishedAt: string | null, now: Date): boolean {
+  if (publishedAt === null) return true;
+  const oldest = toBuenosAiresIsoDate(new Date(now.getTime() - MAX_ARTICLE_AGE_DAYS * DAY_MS));
+  return toBuenosAiresIsoDate(new Date(publishedAt)) >= oldest;
 }
 
 export function buildGoogleNewsUrl(query: string): string {
@@ -123,7 +134,7 @@ export function parseGoogleNewsFeed(data: string, now: Date = new Date()): Fetch
       $(el).find("link").text().trim() ||
       $(el).find("guid").text().trim();
 
-    if (!articleUrl || !isPublishedToday(publishedAt, now)) return;
+    if (!articleUrl || !isRecentArticle(publishedAt, now)) return;
 
     if (!headlineMentionsStrike(title)) {
       if (title.length > 0) headlinesRejected.push(rawHeadline);
@@ -212,19 +223,23 @@ export function extractPublishedAt(html: string): string | null {
   return null;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * Google News sometimes serves years-old articles with a fresh pubDate. An
- * article the page itself dates before yesterday (Buenos Aires) is recycled.
- * Yesterday is allowed so an ongoing multi-day strike still counts.
+ * article the page itself dates more than a day before Google News listed it
+ * (`listedAt`, the RSS pubDate; today when unknown) is recycled. One day is
+ * allowed so an ongoing multi-day strike still counts.
  */
-export function isRecycledArticle(publishedAt: string | null, now: Date = new Date()): boolean {
+export function isRecycledArticle(
+  publishedAt: string | null,
+  now: Date = new Date(),
+  listedAt: string | null = null
+): boolean {
   if (publishedAt === null) return false;
   const published = new Date(publishedAt);
   if (Number.isNaN(published.getTime())) return false;
-  const yesterday = toBuenosAiresIsoDate(new Date(now.getTime() - DAY_MS));
-  return toBuenosAiresIsoDate(published) < yesterday;
+  const listed = listedAt !== null && !Number.isNaN(new Date(listedAt).getTime()) ? new Date(listedAt) : now;
+  const dayBefore = toBuenosAiresIsoDate(new Date(listed.getTime() - DAY_MS));
+  return toBuenosAiresIsoDate(published) < dayBefore;
 }
 
 /**

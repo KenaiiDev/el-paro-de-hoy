@@ -44,10 +44,27 @@ describe("parseGoogleNewsFeed", () => {
     expect(links[0]).toMatchObject({ domain: null, publishedAt: null });
   });
 
-  it("sigue descartando notas de otro día y titulares sin paro", () => {
+  it("accepts articles from today and the two previous days, so announcements are read", () => {
+    const { links } = parseGoogleNewsFeed(
+      feed(
+        item({ title: "Paro de subte el jueves - A", pubDate: "Sun, 22 Nov 2026 03:00:00 GMT" }),
+        item({ title: "Paro de trenes el martes - B", pubDate: "Mon, 23 Nov 2026 12:00:00 GMT" }),
+        item({ title: "Paro de colectivos hoy - C", pubDate: "Tue, 24 Nov 2026 12:00:00 GMT" }),
+        item({ title: "Paro de subte el lunes - D", pubDate: "Sun, 22 Nov 2026 02:59:00 GMT" })
+      ),
+      NOW
+    );
+    expect(links.map((l) => l.title)).toEqual([
+      "Paro de subte el jueves",
+      "Paro de trenes el martes",
+      "Paro de colectivos hoy",
+    ]);
+  });
+
+  it("descarta notas de hace más de dos días y titulares sin paro", () => {
     const result = parseGoogleNewsFeed(
       feed(
-        item({ title: "Paro de subte - A", pubDate: "Sun, 22 Nov 2026 12:00:00 GMT" }),
+        item({ title: "Paro de subte - A", pubDate: "Sat, 21 Nov 2026 12:00:00 GMT" }),
         item({ title: "Nuevo horario del subte - B", pubDate: "Tue, 24 Nov 2026 12:00:00 GMT" })
       ),
       NOW
@@ -89,6 +106,13 @@ describe("isRecycledArticle", () => {
   it("keeps articles from today or yesterday, such as an ongoing multi-day strike", () => {
     expect(isRecycledArticle("2026-12-03T11:00:00Z", now)).toBe(false);
     expect(isRecycledArticle("2026-12-02T03:00:00Z", now)).toBe(false);
+  });
+
+  it("measures from the day Google News listed the article when it is known", () => {
+    const listedTwoDaysAgo = "2026-12-01T15:00:00Z";
+    expect(isRecycledArticle("2026-12-01T11:00:00Z", now, listedTwoDaysAgo)).toBe(false);
+    expect(isRecycledArticle("2026-11-30T15:00:00Z", now, listedTwoDaysAgo)).toBe(false);
+    expect(isRecycledArticle("2026-11-29T15:00:00Z", now, listedTwoDaysAgo)).toBe(true);
   });
 
   it("keeps the article when its date is unknown", () => {

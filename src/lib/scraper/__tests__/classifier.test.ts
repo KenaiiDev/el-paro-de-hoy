@@ -66,3 +66,28 @@ describe("bodyConfirmsSector", () => {
     expect(bodyConfirmsSector(body, tren)).toBe(false);
   });
 });
+
+describe("classifyHeadline with the article's publication date", () => {
+  const colectivo = getSector("colectivo");
+  // Thursday 26/11/2026, noon in Buenos Aires.
+  const now = new Date("2026-11-26T15:00:00Z");
+  const yesterday = "2026-11-25T15:00:00Z";
+
+  it("reads yesterday's 'mañana' as a strike today", () => {
+    expect(classifyHeadline("Paro de colectivos mañana en el AMBA", colectivo, now, yesterday)).toMatchObject({
+      verdict: "active",
+      timing: "today",
+    });
+  });
+
+  it("reads yesterday's 'hoy' as a strike of another day", () => {
+    expect(classifyHeadline("Paro de colectivos hoy en el AMBA", colectivo, now, yesterday)).toMatchObject({
+      verdict: "past",
+      timing: "past",
+    });
+  });
+
+  it("keeps today's reading when the date is unknown", () => {
+    expect(classifyHeadline("Paro de colectivos mañana en el AMBA", colectivo, now, null).verdict).toBe("announced");
+  });
+});

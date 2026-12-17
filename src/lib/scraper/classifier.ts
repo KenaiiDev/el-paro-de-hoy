@@ -192,12 +192,14 @@ function isDirectStrikeOf(segment: string, keywords: string[]): boolean {
 
 /**
  * Clasifica un titular para un sector usando sólo reglas.
- * `now` define qué es "hoy" (hora de Buenos Aires).
+ * `now` define qué es "hoy" (hora de Buenos Aires). `publishedAt` is the
+ * article's publication date: "hoy" and "mañana" are read from that day.
  */
 export function classifyHeadline(
   headline: string,
   sector: SectorConfig,
-  now: Date = new Date()
+  now: Date = new Date(),
+  publishedAt: string | null = null
 ): Classification {
   const text = normalize(headline);
   const segments = splitSegments(text, isKicker);
@@ -257,8 +259,8 @@ export function classifyHeadline(
   }
 
   // La referencia temporal se busca primero en la frase del sector y, si no hay, en todo el titular.
-  const segmentTiming = detectTiming(relevant.map((c) => c.segment).join(" | "), now);
-  const timing = segmentTiming !== "unknown" ? segmentTiming : detectTiming(text, now);
+  const segmentTiming = detectTiming(relevant.map((c) => c.segment).join(" | "), now, publishedAt);
+  const timing = segmentTiming !== "unknown" ? segmentTiming : detectTiming(text, now, publishedAt);
 
   // "¿Hay paro de colectivos hoy?": el titular pregunta, no afirma.
   const questions = questionSpans(headline);

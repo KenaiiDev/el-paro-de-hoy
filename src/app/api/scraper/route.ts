@@ -52,6 +52,15 @@ function deduplicateByUrl(links: ArticleLink[]): ArticleLink[] {
   return Array.from(new Map(links.map((l) => [l.url, l])).values());
 }
 
+/**
+ * Newest first, so older announcements never crowd today's news out of the
+ * articles a sector evaluates. Undated articles count as today's.
+ */
+function newestFirst(links: ArticleLink[]): ArticleLink[] {
+  const time = (l: ArticleLink) => (l.publishedAt === null ? Infinity : new Date(l.publishedAt).getTime());
+  return [...links].sort((a, b) => time(b) - time(a) || 0);
+}
+
 async function collectLinksForSector(queries: string[]): Promise<{
   links: ArticleLink[];
   queriesDebug: QueryDebug[];
@@ -93,8 +102,8 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const affectedLines = new Set<string>();
   let headline: string | undefined;
 
-  for (const article of links.slice(0, MAX_ARTICLES_PER_SECTOR)) {
-    const classification = classifyHeadline(article.title, sector);
+  for (const article of newestFirst(links).slice(0, MAX_ARTICLES_PER_SECTOR)) {
+    const classification = classifyHeadline(article.title, sector, new Date(), article.publishedAt);
     let { verdict, reason } = classification;
     let linesFound = 0;
 
@@ -115,7 +124,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     if (verdict === "active") {
       // Every active verdict opens the article: its own date exposes recycled notes.
       const { text, publishedAt } = await loadPage();
-      if (publishedAt !== null && isRecycledArticle(publishedAt)) {
+      if (publishedAt !== null && isRecycledArticle(publishedAt, new Date(), article.publishedAt)) {
         verdict = "past";
         reason = `nota reciclada, publicada el ${toBuenosAiresIsoDate(new Date(publishedAt))}`;
       } else if (listsAffected) {

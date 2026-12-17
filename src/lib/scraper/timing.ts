@@ -80,62 +80,119 @@ function monthIndex(name: string): number {
   return MONTHS.findIndex((m) => new RegExp(`^${m}$`).test(name)) + 1;
 }
 
-/** Diferencia en días entre una fecha (día/mes sin año) y hoy, tomando el año más cercano. */
-function diffInDays(today: CalendarDate, day: number, month: number): number | null {
-  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
-  const base = Date.UTC(today.year, today.month - 1, today.day);
-  const candidates = [-1, 0, 1].map((dy) =>
-    Math.round((Date.UTC(today.year + dy, month - 1, day) - base) / 86_400_000)
+function daysBetween(from: CalendarDate, to: CalendarDate): number {
+  return Math.round(
+    (Date.UTC(to.year, to.month - 1, to.day) - Date.UTC(from.year, from.month - 1, from.day)) / 86_400_000
   );
-  return candidates.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
 }
 
-function explicitDateTiming(text: string, today: CalendarDate): Timing | null {
-  const monthMatch = text.match(MONTH_DATE);
-  const numericMatch = text.match(NUMERIC_DATE);
-
-  let diff: number | null = null;
-  if (monthMatch) diff = diffInDays(today, Number(monthMatch[1]), monthIndex(monthMatch[2]));
-  else if (numericMatch) diff = diffInDays(today, Number(numericMatch[1]), Number(numericMatch[2]));
-
-  if (diff === null) return null;
+/** Where a referenced day falls relative to today. */
+function timingOf(target: CalendarDate, today: CalendarDate): Timing {
+  const diff = daysBetween(today, target);
   if (diff === 0) return "today";
   return diff > 0 ? "future" : "past";
 }
 
-function weekdayTiming(text: string, today: CalendarDate): Timing | null {
-  const todayName = WEEKDAYS[today.weekday];
-  const tomorrowName = WEEKDAYS[addDays(today, 1).weekday];
+/** Several referenced days ("martes y jueves"): one of them being today wins, then a later one. */
+function timingOfAny(targets: CalendarDate[], today: CalendarDate): Timing | null {
+  if (targets.length === 0) return null;
+  const timings = targets.map((t) => timingOf(t, today));
+  if (timings.includes("today")) return "today";
+  return timings.includes("future") ? "future" : "past";
+}
 
-  const todayMentioned = WORD(todayName).test(text);
-  const qualifiedAway = WORD(`(?:proximo|otro) ${todayName}|${todayName} (?:pasado|que viene|proximo)`).test(text);
-  if (todayMentioned && !qualifiedAway) return "today";
+/** Diferencia en días entre una fecha (día/mes sin año) y `anchor`, tomando el año más cercano. */
+function diffInDays(anchor: CalendarDate, day: number, month: number): number | null {
+  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+  const base = Date.UTC(anchor.year, anchor.month - 1, anchor.day);
+  const candidates = [-1, 0, 1].map((dy) =>
+    Math.round((Date.UTC(anchor.year + dy, month - 1, day) - base) / 86_400_000)
+  );
+  return candidates.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+}
 
-  if (WORD(tomorrowName).test(text)) return "future";
+function explicitDate(text: string, anchor: CalendarDate): CalendarDate | null {
+  const monthMatch = text.match(MONTH_DATE);
+  const numericMatch = text.match(NUMERIC_DATE);
 
-  const otherDay = WEEKDAYS.some((d) => d !== todayName && WORD(d).test(text));
-  return otherDay ? "future" : null;
+  let diff: number | null = null;
+  if (monthMatch) diff = diffInDays(anchor, Number(monthMatch[1]), monthIndex(monthMatch[2]));
+  else if (numericMatch) diff = diffInDays(anchor, Number(numericMatch[1]), Number(numericMatch[2]));
+
+  return diff === null ? null : addDays(anchor, diff);
+}
+
+/** First occurrence of a weekday on or after `anchor`. */
+function nextWeekday(anchor: CalendarDate, weekday: number): CalendarDate {
+  return addDays(anchor, (weekday - anchor.weekday + 7) % 7);
+}
+
+/** Days named in the text, resolved from `anchor`; "próximo jueves" on a Thursday is skipped. */
+function weekdayTargets(text: string, anchor: CalendarDate): CalendarDate[] {
+  const anchorName = WEEKDAYS[anchor.weekday];
+  const qualifiedAway = WORD(
+    `(?:proximo|otro) ${anchorName}|${anchorName} (?:pasado|que viene|proximo)`
+  ).test(text);
+
+  return WEEKDAYS.flatMap((name, index) => {
+    if (!WORD(name).test(text)) return [];
+    if (index === anchor.weekday && qualifiedAway) return [];
+    return [nextWeekday(anchor, index)];
+  });
 }
 
 /** "para mañana", "para el lunes": referencias a futuro que pesan más que un "hoy" suelto. */
-function strongFutureReference(text: string, today: CalendarDate): boolean {
-  const otherDays = WEEKDAYS.filter((_, i) => i !== today.weekday).join("|");
-  return WORD(`(?:para|desde) (?:el |este )?(?:manana|${otherDays})`).test(text);
+function strongFutureReference(text: string, anchor: CalendarDate): CalendarDate | null {
+  const otherDays = WEEKDAYS.filter((_, i) => i !== anchor.weekday).join("|");
+  const match = text.match(WORD(`(?:para|desde) (?:el |este )?(manana|${otherDays})`));
+  if (!match) return null;
+  return match[1] === "manana" ? addDays(anchor, 1) : nextWeekday(anchor, WEEKDAYS.indexOf(match[1]));
 }
 
-/** `text` debe estar normalizado. */
-export function detectTiming(text: string, now: Date = new Date()): Timing {
+/**
+ * The day "hoy" and "mañana" refer to: the article's publication day (Buenos
+ * Aires), or today when it is unknown or later than today.
+ */
+function anchorDate(today: CalendarDate, publishedAt: string | null): CalendarDate {
+  if (publishedAt === null) return today;
+  const published = new Date(publishedAt);
+  if (Number.isNaN(published.getTime())) return today;
+  const date = toBuenosAiresDate(published);
+  return daysBetween(today, date) < 0 ? date : today;
+}
+
+/**
+ * `text` debe estar normalizado. Relative words ("hoy", "mañana", weekdays)
+ * are read from the day the article was published, so an older announcement
+ * still says whether the strike is today.
+ */
+export function detectTiming(
+  text: string,
+  now: Date = new Date(),
+  publishedAt: string | null = null
+): Timing {
   const today = toBuenosAiresDate(now);
+  const anchor = anchorDate(today, publishedAt);
+  const tomorrow = addDays(anchor, 1);
 
   // Una fecha explícita es la señal más fuerte ("paro el 27 de noviembre").
-  const byDate = explicitDateTiming(text, today);
+  const date = explicitDate(text, anchor);
+  const byDate = date ? timingOf(date, today) : null;
   if (byDate && byDate !== "today") return byDate;
-  if (strongFutureReference(text, today)) return "future";
-  if (byDate === "today" || TODAY_PATTERNS.some((p) => p.test(text))) return "today";
 
-  const byWeekday = weekdayTiming(text, today);
+  const strongFuture = strongFutureReference(text, anchor);
+  if (strongFuture) return timingOf(strongFuture, today);
+
+  if (byDate === "today") return "today";
+  if (TODAY_PATTERNS.some((p) => p.test(text))) {
+    // "paro hoy y mañana" published yesterday is still a strike today.
+    return timingOfAny(TOMORROW.test(text) ? [anchor, tomorrow] : [anchor], today) as Timing;
+  }
+
+  const byWeekday = timingOfAny(weekdayTargets(text, anchor), today);
   if (byWeekday) return byWeekday;
 
+  if (TOMORROW.test(text)) return timingOf(tomorrow, today);
   if (FUTURE_PATTERNS.some((p) => p.test(text))) return "future";
   if (PAST_PATTERNS.some((p) => p.test(text))) return "past";
   if (ANNOUNCEMENT_PATTERNS.some((p) => p.test(text))) return "future";
