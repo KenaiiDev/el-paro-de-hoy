@@ -39,6 +39,7 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
 5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior al día previo a su fecha en Google News, se descarta como "nota reciclada".
 6. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
 7. Un paro detectado se mantiene hasta la medianoche de Buenos Aires, aunque la nota deje de aparecer en Google News en las corridas siguientes. Sólo se quita antes si una corrida encuentra que el paro fue levantado. Si una corrida posterior vuelve a detectarlo, suma las líneas o niveles nuevos a los ya detectados. El historial de Supabase guarda lo que detectó cada corrida por separado.
+8. Si un titular anuncia un paro del sector para otro día y dice cuál ("paro bancario el viernes"), la tarjeta sigue en "Normal" y muestra "Paro anunciado: viernes 18/12", con enlace a la nota. Si hay varios anuncios, se muestra el más próximo. El anuncio se mantiene aunque la nota salga de Google News, hasta que llega el día del paro o una corrida encuentra que fue levantado. Los anuncios que no dicen el día, o que mencionan el sector de forma ambigua ("transporte"), no se muestran.
 
 ## Desarrollo local## Desarrollo local
 

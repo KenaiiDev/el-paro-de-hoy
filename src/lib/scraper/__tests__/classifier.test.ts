@@ -91,3 +91,26 @@ describe("classifyHeadline with the article's publication date", () => {
     expect(classifyHeadline("Paro de colectivos mañana en el AMBA", colectivo, now, null).verdict).toBe("announced");
   });
 });
+
+describe("classifyHeadline announcedFor", () => {
+  const colectivo = getSector("colectivo");
+  // Thursday 26/11/2026, noon in Buenos Aires.
+  const now = new Date("2026-11-26T15:00:00Z");
+
+  it("gives the day an announced strike happens", () => {
+    expect(classifyHeadline("Paro de colectivos el viernes en el AMBA", colectivo, now)).toMatchObject({
+      verdict: "announced",
+      announcedFor: "2026-11-27",
+    });
+  });
+
+  it("leaves it out when the headline does not say the day", () => {
+    const result = classifyHeadline("La UTA anunció un paro de colectivos", colectivo, now);
+    expect(result.verdict).toBe("announced");
+    expect(result.announcedFor).toBeUndefined();
+  });
+
+  it("leaves it out of a strike today", () => {
+    expect(classifyHeadline("Paro de colectivos hoy en el AMBA", colectivo, now).announcedFor).toBeUndefined();
+  });
+});

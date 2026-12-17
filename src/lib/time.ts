@@ -42,7 +42,11 @@ export function toBuenosAiresDate(instant: Date = new Date()): CalendarDate {
 
 /** Fecha de Buenos Aires de un instante, como `YYYY-MM-DD`. */
 export function toBuenosAiresIsoDate(instant: Date = new Date()): string {
-  const { year, month, day } = toBuenosAiresDate(instant);
+  return toIsoDate(toBuenosAiresDate(instant));
+}
+
+/** A calendar date as `YYYY-MM-DD`. */
+export function toIsoDate({ year, month, day }: CalendarDate): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 

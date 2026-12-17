@@ -1,5 +1,5 @@
 import { SectorStatus } from "@/types/strike";
-import { isTodayInBuenosAires } from "@/lib/time";
+import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
 
 interface RunContext {
   /** True when this run classified an article as a lifted strike. */
@@ -20,13 +20,35 @@ export function keepTodaysStrike(
   const activeToday =
     previous !== null && previous.isStrikeActive && isTodayInBuenosAires(previous.lastUpdate, now);
 
-  if (!activeToday || lifted) return current;
+  const announced = keepAnnouncement(previous, current, { lifted, now });
+  const withAnnouncement = (s: SectorStatus): SectorStatus => {
+    const result = { ...s, announced };
+    if (!announced) delete result.announced;
+    return result;
+  };
+
+  if (!activeToday || lifted) return withAnnouncement(current);
 
   if (current.isStrikeActive) {
     // Items named earlier today still count: a later article may list fewer of them.
     const affectedLines = Array.from(new Set([...current.affectedLines, ...previous.affectedLines]));
-    return { ...current, affectedLines };
+    return withAnnouncement({ ...current, affectedLines });
   }
 
-  return { ...previous, lastUpdate: current.lastUpdate };
+  return withAnnouncement({ ...previous, lastUpdate: current.lastUpdate });
+}
+
+/**
+ * An announcement can leave the news feed days before the strike, so an earlier
+ * one stays until its day arrives, unless this run finds the strike was lifted.
+ */
+function keepAnnouncement(
+  previous: SectorStatus | null,
+  current: SectorStatus,
+  { lifted, now }: RunContext
+): SectorStatus["announced"] {
+  if (current.announced) return current.announced;
+  const earlier = previous?.announced;
+  if (lifted || !earlier || earlier.date <= toBuenosAiresIsoDate(now)) return undefined;
+  return earlier;
 }

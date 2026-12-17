@@ -10,6 +10,15 @@ interface SectorCardProps {
   onToggle: () => void;
 }
 
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+/** `YYYY-MM-DD` → "viernes 18/12". */
+export function formatAnnouncedDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return `${WEEKDAYS[weekday]} ${day}/${month}`;
+}
+
 function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
@@ -33,6 +42,7 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
   const isStrike = status?.isStrikeActive ?? false;
   const affectedLines = status?.affectedLines ?? [];
   const hasDetails = isStrike && affectedLines.length > 0;
+  const announced = isStrike ? undefined : status?.announced;
 
   return (
     <article
@@ -71,6 +81,19 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
           <span className="text-[10px] font-medium text-zinc-400">Sin datos de hoy</span>
         )}
       </div>
+
+      {announced && (
+        <a
+          href={announced.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={announced.headline}
+          className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-2 py-0.5 rounded-full transition-colors"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          Paro anunciado: {formatAnnouncedDate(announced.date)}
+        </a>
+      )}
 
       {expanded && hasDetails && (
         <div className="mt-3 pt-3 border-t border-red-200">

@@ -1,4 +1,4 @@
-import { CalendarDate, addDays, toBuenosAiresDate } from "@/lib/time";
+import { CalendarDate, addDays, toBuenosAiresDate, toIsoDate } from "@/lib/time";
 
 /**
  * Cuándo ocurre lo que describe un titular, relativo a "hoy" en Buenos Aires.
@@ -8,6 +8,12 @@ import { CalendarDate, addDays, toBuenosAiresDate } from "@/lib/time";
  * - unknown: no hay referencias temporales
  */
 export type Timing = "today" | "future" | "past" | "unknown";
+
+/** A timing and, when the text names it, the day it refers to as `YYYY-MM-DD`. */
+export interface ResolvedTiming {
+  timing: Timing;
+  date: string | null;
+}
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 
@@ -93,13 +99,23 @@ function timingOf(target: CalendarDate, today: CalendarDate): Timing {
   return diff > 0 ? "future" : "past";
 }
 
-/** Several referenced days ("martes y jueves"): one of them being today wins, then a later one. */
-function timingOfAny(targets: CalendarDate[], today: CalendarDate): Timing | null {
-  if (targets.length === 0) return null;
-  const timings = targets.map((t) => timingOf(t, today));
-  if (timings.includes("today")) return "today";
-  return timings.includes("future") ? "future" : "past";
+function resolvedAt(target: CalendarDate, today: CalendarDate): ResolvedTiming {
+  return { timing: timingOf(target, today), date: toIsoDate(target) };
 }
+
+/** Several referenced days ("martes y jueves"): today wins, then the nearest later day, then the latest earlier one. */
+function resolvedAtAny(targets: CalendarDate[], today: CalendarDate): ResolvedTiming | null {
+  if (targets.length === 0) return null;
+  const ascending = [...targets].sort((a, b) => daysBetween(b, a));
+  const pick =
+    ascending.find((t) => timingOf(t, today) === "today") ??
+    ascending.find((t) => timingOf(t, today) === "future") ??
+    ascending[ascending.length - 1];
+  return resolvedAt(pick, today);
+}
+
+/** A timing without a known day ("próximo mes", "anunció un paro"). */
+const undated = (timing: Timing): ResolvedTiming => ({ timing, date: null });
 
 /** Diferencia en días entre una fecha (día/mes sin año) y `anchor`, tomando el año más cercano. */
 function diffInDays(anchor: CalendarDate, day: number, month: number): number | null {
@@ -171,31 +187,40 @@ export function detectTiming(
   now: Date = new Date(),
   publishedAt: string | null = null
 ): Timing {
+  return resolveTiming(text, now, publishedAt).timing;
+}
+
+/** Like `detectTiming`, plus the day the text refers to when it names one. */
+export function resolveTiming(
+  text: string,
+  now: Date = new Date(),
+  publishedAt: string | null = null
+): ResolvedTiming {
   const today = toBuenosAiresDate(now);
   const anchor = anchorDate(today, publishedAt);
   const tomorrow = addDays(anchor, 1);
 
   // Una fecha explícita es la señal más fuerte ("paro el 27 de noviembre").
   const date = explicitDate(text, anchor);
-  const byDate = date ? timingOf(date, today) : null;
-  if (byDate && byDate !== "today") return byDate;
+  const byDate = date ? resolvedAt(date, today) : null;
+  if (byDate && byDate.timing !== "today") return byDate;
 
   const strongFuture = strongFutureReference(text, anchor);
-  if (strongFuture) return timingOf(strongFuture, today);
+  if (strongFuture) return resolvedAt(strongFuture, today);
 
-  if (byDate === "today") return "today";
+  if (byDate) return byDate;
   if (TODAY_PATTERNS.some((p) => p.test(text))) {
     // "paro hoy y mañana" published yesterday is still a strike today.
-    return timingOfAny(TOMORROW.test(text) ? [anchor, tomorrow] : [anchor], today) as Timing;
+    return resolvedAtAny(TOMORROW.test(text) ? [anchor, tomorrow] : [anchor], today) as ResolvedTiming;
   }
 
-  const byWeekday = timingOfAny(weekdayTargets(text, anchor), today);
+  const byWeekday = resolvedAtAny(weekdayTargets(text, anchor), today);
   if (byWeekday) return byWeekday;
 
-  if (TOMORROW.test(text)) return timingOf(tomorrow, today);
-  if (FUTURE_PATTERNS.some((p) => p.test(text))) return "future";
-  if (PAST_PATTERNS.some((p) => p.test(text))) return "past";
-  if (ANNOUNCEMENT_PATTERNS.some((p) => p.test(text))) return "future";
+  if (TOMORROW.test(text)) return resolvedAt(tomorrow, today);
+  if (FUTURE_PATTERNS.some((p) => p.test(text))) return undated("future");
+  if (PAST_PATTERNS.some((p) => p.test(text))) return undated("past");
+  if (ANNOUNCEMENT_PATTERNS.some((p) => p.test(text))) return undated("future");
 
-  return "unknown";
+  return undated("unknown");
 }

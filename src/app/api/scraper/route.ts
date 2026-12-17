@@ -12,7 +12,7 @@ import {
   ArticleLink,
   FetchedArticle,
 } from "@/lib/scraper/google-news";
-import { SectorId, SectorStatus } from "@/types/strike";
+import { AnnouncedStrike, SectorId, SectorStatus } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
@@ -101,6 +101,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const evaluated: EvaluatedArticle[] = [];
   const affectedLines = new Set<string>();
   let headline: string | undefined;
+  let announced: AnnouncedStrike | undefined;
 
   for (const article of newestFirst(links).slice(0, MAX_ARTICLES_PER_SECTOR)) {
     const classification = classifyHeadline(article.title, sector, new Date(), article.publishedAt);
@@ -136,6 +137,12 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       }
     }
 
+    // Only a strong sector match names the day: a loose "transporte" would mislabel the card.
+    const { announcedFor, strength } = classification;
+    if (verdict === "announced" && strength === "strong" && announcedFor && (!announced || announcedFor < announced.date)) {
+      announced = { date: announcedFor, headline: article.title, url: article.url };
+    }
+
     articlesDebug.push({ url: article.url, title: article.title, verdict, reason, linesFound });
     evaluated.push({
       url: article.url,
@@ -160,6 +167,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       affectedLines: Array.from(affectedLines),
       headline,
       lastUpdate: new Date().toISOString(),
+      ...(announced && { announced }),
     },
     queriesDebug,
     articlesDebug,
