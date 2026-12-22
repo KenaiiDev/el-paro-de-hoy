@@ -47,3 +47,4 @@ DESIGN_MEMORY.md
 # agent artifacts
 .agents/
 skills-lock.json
+.atl/
