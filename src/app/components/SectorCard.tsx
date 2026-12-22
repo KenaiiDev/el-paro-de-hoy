@@ -60,14 +60,16 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
       </div>
 
       <div className="mt-2 flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded-full">
           {sector.scope}
         </span>
         {hasDetails && (
           <button
             type="button"
             onClick={onToggle}
-            className="text-[10px] font-semibold text-zinc-500 hover:text-zinc-700 underline underline-offset-2 transition-colors"
+            aria-expanded={expanded}
+            aria-controls={`detail-${sector.id}`}
+            className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 underline underline-offset-2 transition-colors"
             aria-label={
               expanded
                 ? "Ocultar detalle"
@@ -85,7 +87,7 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
           target="_blank"
           rel="noopener noreferrer"
           title={announced.headline}
-          className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-2 py-0.5 rounded-full transition-colors"
+          className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-2 py-0.5 rounded-full transition-colors"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
           Paro anunciado: {formatAnnouncedDate(announced.date)}
@@ -93,13 +95,13 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
       )}
 
       {expanded && hasDetails && (
-        <div className="mt-3 pt-3 border-t border-red-200">
+        <div id={`detail-${sector.id}`} className="mt-3 pt-3 border-t border-red-200">
           <p className="text-xs font-medium text-red-800 mb-2">Detalle:</p>
           <div className="flex flex-wrap gap-1.5">
             {affectedLines.map((line) => (
               <span
                 key={line}
-                className="text-[10px] font-semibold uppercase tracking-wider bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded"
+                className="text-xs font-semibold uppercase tracking-wide bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded"
               >
                 {line}
               </span>
