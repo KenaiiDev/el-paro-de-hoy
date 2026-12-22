@@ -5,6 +5,13 @@ import type { SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
 import { SectorCard } from "./SectorCard";
 import { LastSync } from "./LastSync";
+import { summarizeToday, type TodaySummary } from "@/lib/status-summary";
+
+const SUMMARY_STYLES: Record<TodaySummary["kind"], string> = {
+  strike: "bg-red-50 border-red-200 text-red-800",
+  clear: "bg-emerald-50 border-emerald-200 text-emerald-800",
+  unknown: "bg-zinc-100 border-zinc-200 text-zinc-700",
+};
 
 interface StrikeDashboardProps {
   sectors: readonly SectorConfig[];
@@ -44,6 +51,7 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate }: StrikeDashboa
     return status?.isStrikeActive;
   });
   const activeCount = activeSectors.length;
+  const summary = summarizeToday(sectors, statuses);
 
   const [filter, setFilter] = useState<"all" | "strike">("all");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -66,11 +74,6 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate }: StrikeDashboa
           <h1 className="text-2xl md:text-3xl font-serif font-bold tracking-tight text-zinc-900">
             ¿Hay paro hoy?
           </h1>
-          {activeCount > 0 && (
-            <span className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-full">
-              {activeCount} sector{activeCount > 1 ? "es" : ""} afectado{activeCount > 1 ? "s" : ""}
-            </span>
-          )}
         </div>
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
           <p className="text-sm font-medium text-zinc-500">
@@ -78,6 +81,9 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate }: StrikeDashboa
           </p>
           <span className="hidden sm:inline text-zinc-300">·</span>
           <LastSync timestamp={lastUpdate} />
+        </div>
+        <div className={`mt-4 rounded-xl border px-4 py-3 ${SUMMARY_STYLES[summary.kind]}`}>
+          <p className="text-lg md:text-xl font-bold">{summary.title}</p>
         </div>
       </header>
 

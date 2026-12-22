@@ -2,6 +2,7 @@
 
 import { formatAffectedCount, type SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
+import { sectorState, type SectorState } from "@/lib/status-summary";
 
 interface SectorCardProps {
   sector: SectorConfig;
@@ -19,21 +20,20 @@ export function formatAnnouncedDate(iso: string): string {
   return `${WEEKDAYS[weekday]} ${day}/${month}`;
 }
 
-function StatusBadge({ active }: { active: boolean }) {
+const BADGES: Record<SectorState, { label: string; badge: string; dot: string }> = {
+  strike: { label: "Paro activo", badge: "text-red-700 bg-red-50 border-red-200", dot: "bg-red-500" },
+  normal: { label: "Normal", badge: "text-emerald-700 bg-emerald-50 border-emerald-200", dot: "bg-emerald-500" },
+  unknown: { label: "Sin datos", badge: "text-zinc-600 bg-zinc-100 border-zinc-200", dot: "bg-zinc-400" },
+};
+
+function StatusBadge({ state }: { state: SectorState }) {
+  const { label, badge, dot } = BADGES[state];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${
-        active
-          ? "text-red-700 bg-red-50 border border-red-200"
-          : "text-emerald-700 bg-emerald-50 border border-emerald-200"
-      }`}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${badge}`}
     >
-      <span
-        className={`w-1.5 h-1.5 rounded-full ${
-          active ? "bg-red-500" : "bg-emerald-500"
-        }`}
-      />
-      {active ? "Paro activo" : "Normal"}
+      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+      {label}
     </span>
   );
 }
@@ -56,7 +56,7 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-sm font-semibold text-zinc-900 truncate">{sector.name}</h2>
         </div>
-        <StatusBadge active={isStrike} />
+        <StatusBadge state={sectorState(status)} />
       </div>
 
       <div className="mt-2 flex items-center gap-2">
@@ -76,9 +76,6 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
           >
             {expanded ? "Ocultar" : formatAffectedCount(affectedLines.length, sector)}
           </button>
-        )}
-        {!status && (
-          <span className="text-[10px] font-medium text-zinc-400">Sin datos de hoy</span>
         )}
       </div>
 
