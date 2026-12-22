@@ -81,6 +81,24 @@ export function SectorCard({ sector, status, expanded, onToggle }: SectorCardPro
         )}
       </div>
 
+      {isStrike && status?.headline && (
+        <p className="mt-2 text-xs text-zinc-700 line-clamp-2">
+          <span className="font-semibold">Fuente: </span>
+          {status.sourceUrl ? (
+            <a
+              href={status.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 decoration-zinc-300 hover:text-zinc-900"
+            >
+              {status.headline}
+            </a>
+          ) : (
+            status.headline
+          )}
+        </p>
+      )}
+
       {announced && (
         <a
           href={announced.url}

@@ -15,6 +15,8 @@ export interface SectorStatus {
   isStrikeActive: boolean;
   affectedLines: string[];
   headline?: string;
+  /** Article behind `headline`, linked from the card as the strike's source. */
+  sourceUrl?: string;
   lastUpdate: string;
   /** The nearest strike announced for a later day, if any. */
   announced?: AnnouncedStrike;

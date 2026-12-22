@@ -28,6 +28,15 @@ describe("keepTodaysStrike", () => {
     });
   });
 
+  it("keeps the source of a strike detected earlier today next to its headline", () => {
+    const earlier = { ...morningStrike, sourceUrl: "https://example.com/paro-judicial" };
+
+    const kept = keepTodaysStrike(earlier, status({}), { lifted: false, now: NOW });
+
+    expect(kept.headline).toBe(earlier.headline);
+    expect(kept.sourceUrl).toBe("https://example.com/paro-judicial");
+  });
+
   it("drops the strike when the run finds it was lifted", () => {
     const current = status({});
 
