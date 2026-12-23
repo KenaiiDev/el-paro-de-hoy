@@ -39,6 +39,7 @@ export default async function OpenGraphImage() {
         <div style={{ marginTop: 24, fontSize: 76, fontWeight: 700, lineHeight: 1.05, textTransform: "uppercase" }}>
           {summary.title}
         </div>
+        {summary.caveat && <div style={{ marginTop: 24, fontSize: 32 }}>{summary.caveat}</div>}
         {summary.note && <div style={{ marginTop: 24, fontSize: 36 }}>{summary.note}</div>}
         <div style={{ marginTop: "auto", fontSize: 28 }}>Buenos Aires · Argentina</div>
       </div>

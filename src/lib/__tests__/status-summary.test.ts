@@ -16,8 +16,8 @@ describe("sectorState", () => {
     expect(sectorState(status("subte", true))).toBe("strike");
   });
 
-  it("is normal when there is data and no strike", () => {
-    expect(sectorState(status("subte", false))).toBe("normal");
+  it("is clear when there is data and no strike", () => {
+    expect(sectorState(status("subte", false))).toBe("clear");
   });
 });
 
@@ -37,11 +37,20 @@ describe("summarizeToday", () => {
     });
   });
 
-  it("says there is no strike when every known sector is normal", () => {
-    expect(summarizeToday(SECTORS, [status("tren", false)])).toEqual({
+  it("says no strike was found, without claiming that there is none", () => {
+    const statuses = SECTORS.map((s) => status(s.id, false));
+    expect(summarizeToday(SECTORS, statuses)).toEqual({
       kind: "clear",
-      title: "No, hoy no hay paros",
+      title: "No encontramos paros hoy",
+      caveat: "Puede haber paros que no detectamos.",
     });
+  });
+
+  it("names the sectors without data next to the caveat", () => {
+    const statuses = SECTORS.filter((s) => s.id !== "subte" && s.id !== "banking").map((s) => status(s.id, false));
+    expect(summarizeToday(SECTORS, statuses).caveat).toBe(
+      "Puede haber paros que no detectamos. Sin datos de: Subtes y Bancarios."
+    );
   });
 
   it("does not claim there is no strike without data", () => {
@@ -77,9 +86,8 @@ describe("isAnnounced", () => {
 describe("summarizeToday with announcements", () => {
   it("adds a note counting the announced strikes", () => {
     const statuses = [announcedFor("tren", "2026-12-23"), status("subte", false)];
-    expect(summarizeToday(SECTORS, statuses)).toEqual({
+    expect(summarizeToday(SECTORS, statuses)).toMatchObject({
       kind: "clear",
-      title: "No, hoy no hay paros",
       note: "1 paro anunciado para los próximos días",
     });
   });
