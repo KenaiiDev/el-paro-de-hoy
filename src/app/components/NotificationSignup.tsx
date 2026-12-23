@@ -164,7 +164,7 @@ export function NotificationSignup({ publicKey, sectors }: NotificationSignupPro
     });
 
   return (
-    <section className="border-2 border-ink p-4" aria-labelledby="notifications-title">
+    <section className="grow border-2 border-ink p-4" aria-labelledby="notifications-title">
       <h2 id="notifications-title" className="border-b border-ink pb-2 text-lg font-bold uppercase tracking-wide">
         Avisos
       </h2>
