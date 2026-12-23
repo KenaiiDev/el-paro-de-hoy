@@ -151,4 +151,4 @@ Hecho por [Lucas Villanueva](https://www.lucasvillanueva.com.ar/)
 
 ## Licencia
 
-MIT
+[MIT](LICENSE)
