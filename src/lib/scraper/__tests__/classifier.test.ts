@@ -156,3 +156,31 @@ describe("classifyHeadline announcedFor", () => {
     expect(classifyHeadline("Paro de colectivos hoy en el AMBA", colectivo, now).announcedFor).toBeUndefined();
   });
 });
+
+describe("classifyHeadline on local strikes of a national sector", () => {
+  // Monday 21/12/2026, 12:00 in Buenos Aires.
+  const now = new Date("2026-12-21T15:00:00Z");
+  const verdict = (title: string, id: "banking" | "aeronautic") =>
+    classifyHeadline(title, getSector(id), now, "2026-12-21T13:00:00Z").verdict;
+
+  // The first three put banks on strike for the whole country on 21/12/2026.
+  it.each([
+    ["banking", "Bancarios de Río Cuarto paran cuatro horas hoy en adhesión al paro de la CGT"],
+    ["banking", "Los bancarios de Santiago del Estero adhirieron hoy al paro de actividades"],
+    ["banking", "Los bancos también paran hoy parcialmente en Tierra del Fuego y se suspende la atención al público"],
+    ["banking", "Ushuaia: paro bancario hoy"],
+    ["aeronautic", "Paro hoy en el aeropuerto de Córdoba: qué vuelos se cancelan"],
+  ] as const)("%s ignores: %s", (id, title) => {
+    expect(verdict(title, id)).toBe("irrelevant");
+  });
+
+  it.each([
+    ["banking", "Paro de bancos hoy: qué días y horarios tenés para retirar efectivo antes de Navidad"],
+    ["banking", "Paro bancario nacional hoy: cómo funcionan los bancos en Córdoba"],
+    ["banking", "Paro bancario hoy en Córdoba, Mendoza, Salta y Tucumán"],
+    ["aeronautic", "Paro de pilotos hoy: cancelan los vuelos a Córdoba y Mendoza"],
+    ["aeronautic", "Paro aeronáutico hoy en Aeroparque: demoras en los vuelos de Bariloche"],
+  ] as const)("%s still reports: %s", (id, title) => {
+    expect(verdict(title, id)).toBe("active");
+  });
+});

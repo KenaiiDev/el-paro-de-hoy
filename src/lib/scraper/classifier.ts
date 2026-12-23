@@ -1,5 +1,5 @@
 import type { SectorConfig } from "@/lib/sectors";
-import { countWords, findTerms, hasAnyTerm, normalize, splitSegments } from "./text";
+import { countWords, findTerms, hasAnyTerm, hasTerm, normalize, splitSegments } from "./text";
 import { Timing, resolveTiming } from "./timing";
 
 /**
@@ -140,6 +140,27 @@ const OTHER_JURISDICTIONS = [
   "mar del plata",
   "bahia blanca",
   "bariloche",
+  "rio cuarto",
+  "villa maria",
+  "carlos paz",
+  "rafaela",
+  "venado tuerto",
+  "concordia",
+  "gualeguaychu",
+  "comodoro rivadavia",
+  "puerto madryn",
+  "trelew",
+  "rawson",
+  "rio gallegos",
+  "ushuaia",
+  "viedma",
+  "cipolletti",
+  "san rafael",
+  "posadas",
+  "tandil",
+  "olavarria",
+  "necochea",
+  "pergamino",
 ];
 
 /** Referencias que confirman que la nota incluye al AMBA. */
@@ -154,6 +175,8 @@ const AMBA_MARKERS = [
   "bonaerense",
   "gba",
   "area metropolitana",
+  "aeroparque",
+  "ezeiza",
   "nacional",
   "todo el pais",
   "pais",
@@ -164,6 +187,25 @@ const OTHER_JURISDICTION_REGEX = new RegExp(
   `(?<!(?:av|avda|avenida|calle|esquina)\\.? )(?<![\\p{L}])(?:${OTHER_JURISDICTIONS.join("|")})(?![\\p{L}])`,
   "u"
 );
+
+/** "vuelos a Córdoba y Mendoza": where a trip goes, not where the strike is. */
+const DESTINATIONS = new RegExp(
+  `(?<![\\p{L}])(?:a|hacia|desde) (?:(?:${OTHER_JURISDICTIONS.join("|")})(?:, | y )?)+`,
+  "gu"
+);
+
+/** A strike in this many provinces is no longer a local one. */
+const NATIONWIDE_PLACES = 3;
+
+/**
+ * True when the strike of a national sector happens only in one part of the
+ * interior ("Bancarios de Río Cuarto paran hoy"): it says nothing about the rest.
+ */
+function isLocalStrike(text: string): boolean {
+  const places = text.replace(DESTINATIONS, " ");
+  const named = OTHER_JURISDICTIONS.filter((place) => hasTerm(places, place));
+  return named.length < NATIONWIDE_PLACES && isOutsideAmba(places);
+}
 
 /** Una avenida mencionada ("desvíos en Av. Córdoba y Corrientes") indica que se habla de calles porteñas. */
 const STREET_REFERENCE = /(?<![\p{L}])(?:av|avda|avenida)\.?\s/u;
@@ -248,7 +290,7 @@ export function classifyHeadline(
     };
   }
 
-  if (sector.scope === "AMBA" && isOutsideAmba(text)) {
+  if (sector.scope === "AMBA" ? isOutsideAmba(text) : isLocalStrike(text)) {
     return { verdict: "irrelevant", reason: "paro de otra jurisdicción" };
   }
 
