@@ -86,11 +86,15 @@ Las suscripciones y el registro de lo ya avisado se guardan en Redis (`push:v1:*
 pnpm web-push generate-vapid-keys
 ```
 
+`/api/push/subscription` es público. Para que un abuso no agote los comandos de Redis, en Vercel → Firewall conviene una regla de rate limit por IP sobre esa ruta.
+
 En iPhone y iPad sólo funcionan si la web se agregó a la pantalla de inicio (iOS 16.4 o posterior).
 
 ### Historial (Supabase)
 
 Si `SUPABASE_URL` y `SUPABASE_SECRET_KEY` están definidas, cada corrida guarda en Postgres las notas evaluadas con su veredicto y el estado de cada sector (`normal`, `possible`, `announced`, `active`, `lifted`). Sin esas variables el historial se omite. Si Supabase falla, el scraper sigue funcionando y la home se sigue sirviendo desde Redis.
+
+El historial se conserva 90 días: un job diario de `pg_cron` (`prune-scrape-history`) borra las corridas más viejas con sus notas y estados.
 
 El esquema está en `supabase/migrations/`. El CLI de Supabase es una dependencia de desarrollo.
 
