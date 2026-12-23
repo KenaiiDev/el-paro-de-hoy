@@ -235,10 +235,6 @@ export function classifyHeadline(
     };
   }
 
-  if (LIFTED_PATTERNS.some((p) => p.test(text))) {
-    return { verdict: "lifted", reason: "paro levantado/suspendido" };
-  }
-
   if (sector.scope === "AMBA" && isOutsideAmba(text)) {
     return { verdict: "irrelevant", reason: "paro de otra jurisdicción" };
   }
@@ -246,6 +242,10 @@ export function classifyHeadline(
   const strongMatches = withSignal.filter((c) => c.strong.length > 0);
   const relevant = strongMatches.length > 0 ? strongMatches : withSignal;
   const strength: MatchStrength = strongMatches.length > 0 ? "strong" : "weak";
+
+  if (LIFTED_PATTERNS.some((p) => p.test(text))) {
+    return { verdict: "lifted", strength, reason: "paro levantado/suspendido" };
+  }
 
   const direct = relevant.some((c) => isDirectStrikeOf(c.segment, [...c.strong, ...c.weak]));
   const allNotAffected = relevant.every((c) =>
