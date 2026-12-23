@@ -13,6 +13,8 @@ type Support = "checking" | "unsupported" | "needs-install" | "ready";
 
 /** The browser keeps the subscription but not the chosen sectors, so they are remembered here. */
 const STORAGE_KEY = "push-sectors";
+/** Day and endpoint of the last sync, so that each visit does not cost the server a write. */
+const SYNC_KEY = "push-synced";
 const API = "/api/push/subscription";
 
 function detectSupport(): Support {
@@ -41,6 +43,24 @@ function rememberSectors(sectors: SectorId[]) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(sectors));
   } catch {
     // Without storage the choice still reached the server; it just won't be shown next time.
+  }
+}
+
+const syncMark = ({ endpoint }: PushSubscription) => `${new Date().toDateString()} ${endpoint}`;
+
+function isSynced(subscription: PushSubscription): boolean {
+  try {
+    return localStorage.getItem(SYNC_KEY) === syncMark(subscription);
+  } catch {
+    return false;
+  }
+}
+
+function markSynced(subscription: PushSubscription) {
+  try {
+    localStorage.setItem(SYNC_KEY, syncMark(subscription));
+  } catch {
+    // Without storage it just syncs again on the next visit.
   }
 }
 
@@ -73,6 +93,7 @@ async function subscribe(publicKey: string, sectors: SectorId[]): Promise<void> 
     existing ?? (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }));
   try {
     await send("PUT", { subscription, sectors });
+    markSynced(subscription);
   } catch (error) {
     // Otherwise the browser would look subscribed while the server knows nothing.
     if (!existing) await subscription.unsubscribe();
@@ -103,8 +124,14 @@ export function NotificationSignup({ publicKey, sectors }: NotificationSignupPro
       setSubscribed(active);
       if (!active) return;
       setChosen(new Set(remembered));
-      // The server may have dropped it: saying it again keeps "activados" true.
-      await send("PUT", { subscription, sectors: remembered }).catch((error) => console.error("[push]", error));
+      if (isSynced(subscription)) return;
+      // The server may have dropped it: saying it again once a day keeps "activados" true.
+      try {
+        await send("PUT", { subscription, sectors: remembered });
+        markSynced(subscription);
+      } catch (error) {
+        console.error("[push]", error);
+      }
     }
     void check();
     return () => {
