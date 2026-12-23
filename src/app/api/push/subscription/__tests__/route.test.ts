@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DELETE, PUT } from "@/app/api/push/subscription/route";
+
+const mocks = vi.hoisted(() => ({ subscribe: vi.fn(), unsubscribe: vi.fn(), publicKey: vi.fn() }));
+
+vi.mock("@/services/push.service", () => ({ PushService: mocks }));
+
+const endpoint = "https://fcm.googleapis.com/fcm/send/abc";
+const VALID = {
+  subscription: { endpoint, keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } },
+  sectors: ["subte"],
+};
+const request = (method: string, body: unknown) =>
+  new Request("http://localhost/api/push/subscription", {
+    method,
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+describe("/api/push/subscription", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.publicKey.mockReturnValue("public");
+    mocks.subscribe.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetAllMocks();
+  });
+
+  it("saves a subscription with its sectors", async () => {
+    expect((await PUT(request("PUT", VALID))).status).toBe(204);
+    expect(mocks.subscribe).toHaveBeenCalledWith({ ...VALID.subscription, sectors: ["subte"] });
+  });
+
+  it.each([
+    ["broken JSON", "{", 400],
+    ["an invalid subscription", { ...VALID, sectors: [] }, 400],
+    ["an oversized body", "x".repeat(5000), 413],
+  ])("rejects %s", async (_, body, status) => {
+    expect((await PUT(request("PUT", body))).status).toBe(status);
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 when it cannot take the subscription", async () => {
+    mocks.subscribe.mockResolvedValueOnce(false);
+    expect((await PUT(request("PUT", VALID))).status).toBe(503);
+    mocks.subscribe.mockRejectedValueOnce(new Error("redis down"));
+    expect((await PUT(request("PUT", VALID))).status).toBe(503);
+    mocks.publicKey.mockReturnValue(null);
+    expect((await PUT(request("PUT", VALID))).status).toBe(503);
+  });
+
+  it("deletes a subscription by its endpoint", async () => {
+    expect((await DELETE(request("DELETE", { endpoint }))).status).toBe(204);
+    expect(mocks.unsubscribe).toHaveBeenCalledWith(endpoint);
+    expect((await DELETE(request("DELETE", { endpoint: "https://example.com" }))).status).toBe(400);
+  });
+});
