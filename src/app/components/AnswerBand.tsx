@@ -5,11 +5,9 @@ import { affectedText, strikeTitle } from "@/lib/strike-copy";
 import { Halftone } from "./Halftone";
 
 interface AnswerBandProps {
-  kind: TodaySummary["kind"];
+  summary: TodaySummary;
   /** Sectors on strike today, in display order. */
   onStrike: { sector: SectorConfig; status: SectorStatus }[];
-  /** Sectors with no status for today. */
-  unknown: readonly SectorConfig[];
 }
 
 const BAND_COLORS: Record<TodaySummary["kind"], string> = {
@@ -21,11 +19,11 @@ const BAND_COLORS: Record<TodaySummary["kind"], string> = {
 const HEADLINE = "font-bold uppercase leading-[0.95] tracking-tight";
 
 /** The answer to "¿Hay paro?": its color reads at a glance, its text says it in words. */
-export function AnswerBand({ kind, onStrike, unknown }: AnswerBandProps) {
+export function AnswerBand({ summary: { kind, title, caveat }, onStrike }: AnswerBandProps) {
   return (
     <section className={`band-screen px-5 py-6 text-paper-ink sm:px-8 sm:py-8 ${BAND_COLORS[kind]}`}>
       <p className="text-base font-bold uppercase tracking-wide">
-        {kind === "strike" ? "Hoy: sí." : kind === "clear" ? "Hoy: no." : "Hoy"}
+        {kind === "strike" ? "Hoy: sí." : "Hoy"}
       </p>
 
       {kind === "strike" ? (
@@ -57,16 +55,10 @@ export function AnswerBand({ kind, onStrike, unknown }: AnswerBandProps) {
         </div>
       ) : (
         <>
-          <h1 className={`mt-2 ${HEADLINE} text-[clamp(2.85rem,9vw,5.25rem)]`}>
-            <Halftone>{kind === "clear" ? "Hoy no hay paros" : "Todavía no hay datos de hoy"}</Halftone>
+          <h1 className={`mt-2 ${HEADLINE} text-[clamp(2.3rem,7vw,3.75rem)]`}>
+            <Halftone>{title}</Halftone>
           </h1>
-          {kind === "clear" && (
-            <p className="mt-3 text-xl">
-              {unknown.length > 0
-                ? `Los demás servicios funcionan con normalidad. Sin datos de: ${unknown.map((s) => s.name).join(", ")}.`
-                : "Todos los servicios funcionan con normalidad."}
-            </p>
-          )}
+          {caveat && <p className="mt-3 text-xl">{caveat}</p>}
         </>
       )}
     </section>

@@ -30,7 +30,6 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushP
     const status = statusOf(sector.id);
     return isAnnounced(status) && status?.announced ? [{ sector, announced: status.announced }] : [];
   });
-  const unknown = sectors.filter((s) => !statusOf(s.id));
 
   return (
     <>
@@ -46,7 +45,7 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushP
       <main className="mx-auto max-w-5xl px-4 sm:px-6">
         {/* Both columns end at the same height, except while the sector form is open: it is far taller than the answer. */}
         <div className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[2fr_1fr] lg:has-[form]:items-start">
-          <AnswerBand kind={summarizeToday(sectors, statuses).kind} onStrike={onStrike} unknown={unknown} />
+          <AnswerBand summary={summarizeToday(sectors, statuses)} onStrike={onStrike} />
           <div className="flex flex-col gap-6">
             <ScheduledStrikes scheduled={scheduled} />
             {pushPublicKey && (

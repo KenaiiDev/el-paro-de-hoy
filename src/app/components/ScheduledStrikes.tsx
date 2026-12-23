@@ -14,7 +14,7 @@ export function ScheduledStrikes({ scheduled }: ScheduledStrikesProps) {
         Paros programados
       </h2>
       {scheduled.length === 0 ? (
-        <p className="pt-3 text-base">No hay paros anunciados para los próximos días.</p>
+        <p className="pt-3 text-base">No encontramos paros anunciados para los próximos días.</p>
       ) : (
         <ul className="divide-y divide-ink/20">
           {scheduled.map(({ sector, announced }) => (

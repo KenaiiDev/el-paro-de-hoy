@@ -1,12 +1,15 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
 
-/** What a sector card can honestly say: no data is not the same as no strike. */
-export type SectorState = "strike" | "normal" | "unknown";
+/**
+ * What a sector card can honestly say. "clear" means that no strike was found in
+ * the news, not that the service runs normally; "unknown" means there is no data.
+ */
+export type SectorState = "strike" | "clear" | "unknown";
 
 export function sectorState(status: SectorStatus | undefined): SectorState {
   if (!status) return "unknown";
-  return status.isStrikeActive ? "strike" : "normal";
+  return status.isStrikeActive ? "strike" : "clear";
 }
 
 /** A strike announced for a later day. A sector already on strike shows today's strike instead. */
@@ -17,6 +20,8 @@ export function isAnnounced(status: SectorStatus | undefined): boolean {
 export interface TodaySummary {
   kind: "strike" | "clear" | "unknown";
   title: string;
+  /** What the answer cannot promise. Only present when no strike was found. */
+  caveat?: string;
   /** Mentions the strikes announced for the coming days, if any. */
   note?: string;
 }
@@ -30,7 +35,13 @@ function announcedNote(count: number): string | undefined {
     : `${count} paros anunciados para los próximos días`;
 }
 
-/** The direct answer to "¿Hay paro hoy?", naming the sectors on strike in display order. */
+function clearCaveat(withoutData: readonly SectorConfig[]): string {
+  const caveat = "Buscamos en las noticias: puede haber paros que no detectamos.";
+  if (withoutData.length === 0) return caveat;
+  return `${caveat} Sin datos de: ${listFormat.format(withoutData.map((s) => s.name))}.`;
+}
+
+/** The answer to "¿Hay paro hoy?", naming the sectors on strike in display order. */
 export function summarizeToday(
   sectors: readonly SectorConfig[],
   statuses: readonly SectorStatus[]
@@ -44,7 +55,11 @@ export function summarizeToday(
     return withNote({ kind: "strike", title: `Sí, hay paro en ${listFormat.format(onStrike)}` });
   }
   if (statuses.length === 0) return { kind: "unknown", title: "Todavía no hay datos de hoy" };
-  return withNote({ kind: "clear", title: "No, hoy no hay paros" });
+  return withNote({
+    kind: "clear",
+    title: "No encontramos paros confirmados para hoy",
+    caveat: clearCaveat(sectors.filter((s) => !byId.has(s.id))),
+  });
 }
 
 /** Strikes first, then announcements, then the rest; sector order is kept inside each group. */

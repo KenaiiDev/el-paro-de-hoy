@@ -13,7 +13,7 @@ function StatusLabel({ status }: { status: SectorStatus | undefined }) {
   const state = sectorState(status);
   if (state === "strike") return <span className="text-strike">Paro</span>;
   if (isAnnounced(status)) return <span>Anunciado</span>;
-  if (state === "normal") return <span className="text-calm">Normal</span>;
+  if (state === "clear") return <span className="text-calm">Sin novedades</span>;
   return <span className="text-ink/70">Sin datos</span>;
 }
 
