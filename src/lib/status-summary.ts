@@ -36,7 +36,7 @@ function announcedNote(count: number): string | undefined {
 }
 
 function clearCaveat(withoutData: readonly SectorConfig[]): string {
-  const caveat = "Buscamos en las noticias: puede haber paros que no detectamos.";
+  const caveat = "Puede haber paros que no detectamos.";
   if (withoutData.length === 0) return caveat;
   return `${caveat} Sin datos de: ${listFormat.format(withoutData.map((s) => s.name))}.`;
 }
@@ -57,7 +57,7 @@ export function summarizeToday(
   if (statuses.length === 0) return { kind: "unknown", title: "Todavía no hay datos de hoy" };
   return withNote({
     kind: "clear",
-    title: "No encontramos paros confirmados para hoy",
+    title: "No encontramos paros hoy",
     caveat: clearCaveat(sectors.filter((s) => !byId.has(s.id))),
   });
 }

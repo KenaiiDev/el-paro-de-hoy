@@ -41,15 +41,15 @@ describe("summarizeToday", () => {
     const statuses = SECTORS.map((s) => status(s.id, false));
     expect(summarizeToday(SECTORS, statuses)).toEqual({
       kind: "clear",
-      title: "No encontramos paros confirmados para hoy",
-      caveat: "Buscamos en las noticias: puede haber paros que no detectamos.",
+      title: "No encontramos paros hoy",
+      caveat: "Puede haber paros que no detectamos.",
     });
   });
 
   it("names the sectors without data next to the caveat", () => {
     const statuses = SECTORS.filter((s) => s.id !== "subte" && s.id !== "banking").map((s) => status(s.id, false));
     expect(summarizeToday(SECTORS, statuses).caveat).toBe(
-      "Buscamos en las noticias: puede haber paros que no detectamos. Sin datos de: Subtes y Bancarios."
+      "Puede haber paros que no detectamos. Sin datos de: Subtes y Bancarios."
     );
   });
 
