@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
-import { Outfit, Lora } from "next/font/google";
+import { Tinos } from "next/font/google";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 
-const outfitSans = Outfit({
-  variable: "--font-outfit-sans",
-  subsets: ["latin"],
-});
-
-const loraSerif = Lora({
-  variable: "--font-lora-serif",
+/** Metric-compatible stand-in for Times New Roman on systems that lack it. */
+const tinos = Tinos({
+  variable: "--font-tinos",
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "¿Hay paro hoy? | Buenos Aires",
+  title: "¿Hay paro? | Buenos Aires",
   description:
     "Consultá en tiempo real si hay paro en transporte, educación, salud, aeronáutico, bancarios, justicia y más en Buenos Aires y Argentina.",
   keywords: [
@@ -30,7 +28,7 @@ export const metadata: Metadata = {
     "justicia",
   ],
   openGraph: {
-    title: "¿Hay paro hoy?",
+    title: "¿Hay paro?",
     description:
       "Estado en tiempo real de paros por sector en Buenos Aires y Argentina",
     type: "website",
@@ -45,7 +43,7 @@ export default function RootLayout({
   return (
     <html lang="es">
       <body
-        className={`${outfitSans.variable} ${loraSerif.variable} antialiased relative min-h-screen selection:bg-zinc-200 selection:text-zinc-900 bg-zinc-50 text-zinc-900`}
+        className={`${tinos.variable} antialiased min-h-screen bg-paper text-ink font-serif selection:bg-ink selection:text-paper`}
       >
         {children}
         <Analytics />

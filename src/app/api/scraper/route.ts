@@ -101,6 +101,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const evaluated: EvaluatedArticle[] = [];
   const affectedLines = new Set<string>();
   let headline: string | undefined;
+  let sourceUrl: string | undefined;
   let announced: AnnouncedStrike | undefined;
 
   for (const article of newestFirst(links).slice(0, MAX_ARTICLES_PER_SECTOR)) {
@@ -154,7 +155,10 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     });
 
     if (verdict === "active") {
-      headline = headline ?? article.title;
+      if (headline === undefined) {
+        headline = article.title;
+        sourceUrl = article.url;
+      }
       // Para sectores genéricos alcanza con una nota; en el resto seguimos juntando afectados.
       if (!listsAffected) break;
     }
@@ -166,6 +170,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       isStrikeActive: headline !== undefined,
       affectedLines: Array.from(affectedLines),
       headline,
+      ...(sourceUrl && { sourceUrl }),
       lastUpdate: new Date().toISOString(),
       ...(announced && { announced }),
     },

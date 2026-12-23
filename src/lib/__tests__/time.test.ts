@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addDays, isTodayInBuenosAires, toBuenosAiresDate, toBuenosAiresIsoDate } from "@/lib/time";
+import {
+  addDays,
+  formatBuenosAiresDateline,
+  isTodayInBuenosAires,
+  toBuenosAiresDate,
+  toBuenosAiresIsoDate,
+} from "@/lib/time";
 
 describe("toBuenosAiresDate", () => {
   it("convierte a la fecha de Buenos Aires (UTC-3)", () => {
@@ -44,5 +50,16 @@ describe("toBuenosAiresIsoDate", () => {
   it("devuelve la fecha de Buenos Aires como YYYY-MM-DD", () => {
     expect(toBuenosAiresIsoDate(new Date("2026-11-22T02:00:00Z"))).toBe("2026-11-21");
     expect(toBuenosAiresIsoDate(new Date("2026-03-05T15:00:00Z"))).toBe("2026-03-05");
+  });
+});
+
+describe("formatBuenosAiresDateline", () => {
+  it("names the Buenos Aires day in Spanish", () => {
+    expect(formatBuenosAiresDateline(new Date("2026-12-22T15:00:00Z"))).toBe("martes, 22 de diciembre de 2026");
+  });
+
+  it("uses the Buenos Aires day, not the UTC one, late at night", () => {
+    // 01:30 UTC on the 23rd is still 22:30 on the 22nd in Buenos Aires.
+    expect(formatBuenosAiresDateline(new Date("2026-12-23T01:30:00Z"))).toBe("martes, 22 de diciembre de 2026");
   });
 });

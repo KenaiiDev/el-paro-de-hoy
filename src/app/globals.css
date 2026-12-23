@@ -1,19 +1,26 @@
 @import "tailwindcss";
 
-:root {
-  --background: transparent;
-  --foreground: #f8fafc;
+/*
+ * Ink-saving palette: nothing is pure black or fully saturated, the way old
+ * dailies printed. Every text/background pair here passes WCAG AA.
+ */
+@theme {
+  --color-ink: #2e2b27;
+  --color-paper: #e8e6de;
+  --color-paper-ink: #f3f1ea;
+  --color-strike: #8e3329;
+  --color-strike-band: #9b3d33;
+  --color-calm: #4f5b3e;
+  --color-unknown: #6b6760;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-outfit-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Times New Roman where installed; Tinos (same metrics) everywhere else. */
+  --font-serif: "Times New Roman", var(--font-tinos), Times, serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  /* The body background is handled in layout.tsx via absolute divs for mesh gradient */
+/* Faint dot screen over a flat band, the way spot color was printed in halftone. */
+.band-screen {
+  background-image: radial-gradient(rgb(243 241 234 / 0.09) 1px, transparent 1.4px);
+  background-size: 4px 4px;
 }

@@ -71,3 +71,16 @@ export function isTodayInBuenosAires(iso: string, now: Date = new Date()): boole
   if (Number.isNaN(instant.getTime())) return false;
   return isSameCalendarDate(toBuenosAiresDate(instant), toBuenosAiresDate(now));
 }
+
+const datelineFormat = new Intl.DateTimeFormat("es-AR", {
+  timeZone: BUENOS_AIRES_TZ,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/** "martes, 22 de diciembre de 2026": the day in Buenos Aires, as printed under a masthead. */
+export function formatBuenosAiresDateline(instant: Date = new Date()): string {
+  return datelineFormat.format(instant);
+}

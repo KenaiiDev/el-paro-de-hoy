@@ -47,12 +47,6 @@ export function LastSync({ timestamp }: { timestamp: string | undefined }) {
   // En el servidor (y durante la hidratación) `now` es null para evitar mismatches.
   const now = useSyncExternalStore(subscribe, getNow, getServerNow);
 
-  let display = "Sin datos de hoy";
-  if (timestamp) display = now === null ? "…" : formatRelative(timestamp, now);
-
-  return (
-    <p className="text-sm font-medium text-zinc-500">
-      Última actualización: {display}
-    </p>
-  );
+  if (!timestamp) return <span>Sin datos de hoy</span>;
+  return <span>Actualizado {now === null ? "…" : formatRelative(timestamp, now)}</span>;
 }
