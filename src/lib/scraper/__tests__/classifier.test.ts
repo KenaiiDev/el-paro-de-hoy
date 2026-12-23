@@ -61,6 +61,48 @@ describe("bodyConfirmsSector", () => {
     expect(bodyConfirmsSector(body, tren)).toBe(false);
   });
 
+  // Sentences from the coverage of the CGT strike of 21/12/2026: only the subway stopped.
+  describe("on a general strike that a union does not join", () => {
+    const subte = getSector("subte");
+    const intro = "Cómo afecta el paro de la CGT a los colectivos, los trenes y los subtes. ";
+
+    it.each([
+      "La UTA confirmó que no adhiere a la protesta y los colectivos funcionan con total normalidad.",
+      "Los colectivos no acataron la medida.",
+      "La decisión de la UTA permitirá que los colectivos funcionen como una de las principales alternativas.",
+      "La UTA decidió no adherirse al paro.",
+    ])("does not confirm buses: %s", (sentence) => {
+      expect(bodyConfirmsSector(intro + sentence, colectivo)).toBe(false);
+    });
+
+    it.each([
+      "La Fraternidad y la Unión Ferroviaria resolvieron no paralizar los servicios durante el paro.",
+      "La Fraternidad y la Unión Ferroviaria decidieron no detener los servicios.",
+      "En el caso de los trenes, los gremios resolvieron mantener los servicios durante el paro.",
+    ])("does not confirm trains: %s", (sentence) => {
+      expect(bodyConfirmsSector(intro + sentence, tren)).toBe(false);
+    });
+
+    it("tells apart the sectors that one sentence contrasts", () => {
+      const body =
+        "La UTA y La Fraternidad confirmaron que los colectivos y trenes funcionarán con normalidad, mientras que los subtes harán un paro escalonado.";
+      expect(bodyConfirmsSector(body, colectivo)).toBe(false);
+      expect(bodyConfirmsSector(body, tren)).toBe(false);
+      expect(bodyConfirmsSector(body, subte)).toBe(true);
+    });
+
+    it("does not take a demand for minimum service as a confirmation, nor as a denial", () => {
+      const demand =
+        "Ante las medidas de fuerza, el Gobierno porteño intimó a garantizar los servicios mínimos de colectivos y subtes.";
+      expect(bodyConfirmsSector(demand, colectivo)).toBe(false);
+      expect(bodyConfirmsSector(`${demand} Los subtes harán un paro escalonado.`, subte)).toBe(true);
+    });
+
+    it("does not take a sentence that only asks as a confirmation", () => {
+      expect(bodyConfirmsSector(intro, colectivo)).toBe(false);
+    });
+  });
+
   it("no confirma si el sector no aparece", () => {
     const body = "El paro de transporte afecta a los colectivos.";
     expect(bodyConfirmsSector(body, tren)).toBe(false);

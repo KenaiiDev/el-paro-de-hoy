@@ -77,7 +77,7 @@ const NON_STRIKE_CAUSES = [
   "feriado",
 ];
 
-const LIFTED_PATTERNS = [
+export const LIFTED_PATTERNS = [
   /levant(?:a|an|o|aron|ado|ada)\s+(?:el |la |los )?(?:paro|medida|huelga)/u,
   /(?:paro|medida|huelga)s?\s+(?:fue |queda |quedo )?(?:levantad|suspendid|postergad|desactivad)/u,
   /suspend(?:e|en|io|ieron)\s+(?:el |la )?(?:paro|medida|huelga)/u,
@@ -92,10 +92,10 @@ const LIFTED_PATTERNS = [
 ];
 
 /** A conciliation can be requested, rejected or ignored, and "sin paro" says little: neither proves a lift. */
-const VAGUE_LIFT = /conciliacion obligatoria|sin paro/gu;
+export const VAGUE_LIFT = /conciliacion obligatoria|sin paro/gu;
 
 /** The strike goes on, whatever else the headline says was lifted or ordered. */
-const STILL_ON_PATTERNS = [
+export const STILL_ON_PATTERNS = [
   /(?<![\p{L}])(?:sigue|siguen|continua|continuan|se mantiene|mantienen)(?![\p{L}])/u,
   /ratific\p{L}+ (?:el |la )?(?:paro|medida|huelga)/u,
   /rechaz\p{L}+ (?:la )?conciliacion/u,
@@ -169,7 +169,7 @@ const OTHER_JURISDICTION_REGEX = new RegExp(
 const STREET_REFERENCE = /(?<![\p{L}])(?:av|avda|avenida)\.?\s/u;
 
 /** True si la nota es de otra jurisdicción y no menciona al AMBA. */
-function isOutsideAmba(text: string): boolean {
+export function isOutsideAmba(text: string): boolean {
   if (hasAnyTerm(text, AMBA_MARKERS) || STREET_REFERENCE.test(text)) return false;
   return OTHER_JURISDICTION_REGEX.test(text);
 }
@@ -178,7 +178,7 @@ function isOutsideAmba(text: string): boolean {
  * Headline parts written as a question: "¿Hay paro hoy?". Many outlets drop the
  * opening "¿" ("Hay paro hoy?"), so a sentence that only ends in "?" counts too.
  */
-function questionSpans(headline: string): string[] {
+export function questionSpans(headline: string): string[] {
   return (headline.match(/¿[^?]*\?|[^?¿.:;!¡|]+\?/g) ?? []).map(normalize);
 }
 
@@ -315,21 +315,41 @@ export function classifyHeadline(
   }
 }
 
+/** Ways an article says that a sector keeps working during someone else's strike. */
+const NOT_JOINING_PATTERNS = [
+  ...NOT_AFFECTED_PATTERNS,
+  /con (?:total |absoluta |plena )?normalidad/u,
+  /(?<![\p{L}])no (?:se )?(?:adhier|adhir|adherir|acat|plieg|plegar|suma)/u,
+  /(?<![\p{L}])no (?:parar|detener|paralizar|interrumpir|suspender)/u,
+  /(?:mantener|mantendr)\p{L}* (?:el |los )?servicios?/u,
+  /(?:colectivos|trenes|subtes) (?:funcionen|circulen)/u,
+  /sin (?:interrupciones|adhesion|cambios)/u,
+  /(?<![\p{L}])no (?:se )?(?:ver|estar|ser)an? afectad/u,
+];
+
+const STRIKE_IN_BODY =
+  /(?<![\p{L}])(?:paros?|huelgas?|sin servicio|medidas? de fuerza|no funcionan?|adhier\p{L}*|adhir\p{L}*)(?![\p{L}])/u;
+
+/** "Cómo afecta el paro a los trenes": it introduces the topic, it does not say that trains stop. */
+const INTRODUCES_TOPIC = /(?<![\p{L}])(?:como|cuales|que (?:pasa|servicios|lineas|transportes?))(?![\p{L}])/u;
+
+/** The government demanding minimum service proves neither that a sector stops nor that it works. */
+const DEMANDS_SERVICE = /(?<![\p{L}])(?:intim|exig)\p{L}*|(?:servicios?|prestacion(?:es)?) minim[oa]s?/u;
+
+/** Sentences, split again where they contrast one sector with another ("..., mientras que los subtes..."). */
+const CLAUSE_SEPARATORS = /[.;!?¿¡]+|,?\s(?:mientras(?: que)?|pero|aunque|sin embargo|en cambio)\s/u;
+
 /**
  * Para sectores de transporte con coincidencia débil ("paro de transporte hoy"):
- * confirma con el cuerpo de la nota que el sector está afectado.
+ * confirma con el cuerpo de la nota que el sector está afectado. One clause has
+ * to say that the sector stops, and none may say that it keeps working.
  */
 export function bodyConfirmsSector(body: string, sector: SectorConfig): boolean {
-  const text = normalize(body);
   const keywords = sector.strongKeywords.map(normalize);
-  const context = /(?:paro|huelga|sin servicio|medida de fuerza|no funcionan?|adhiere)/gu;
+  const clauses = normalize(body)
+    .split(CLAUSE_SEPARATORS)
+    .filter((clause) => hasAnyTerm(clause, keywords) && !DEMANDS_SERVICE.test(clause));
 
-  for (const match of text.matchAll(context)) {
-    const start = Math.max(0, (match.index ?? 0) - 150);
-    const window = text.slice(start, (match.index ?? 0) + 150);
-    if (hasAnyTerm(window, keywords) && !NOT_AFFECTED_PATTERNS.some((p) => p.test(window))) {
-      return true;
-    }
-  }
-  return false;
+  if (clauses.some((clause) => NOT_JOINING_PATTERNS.some((p) => p.test(clause)))) return false;
+  return clauses.some((clause) => STRIKE_IN_BODY.test(clause) && !INTRODUCES_TOPIC.test(clause));
 }
