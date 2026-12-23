@@ -44,9 +44,10 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushP
       </header>
 
       <main className="mx-auto max-w-5xl px-4 sm:px-6">
-        <div className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[2fr_1fr] lg:items-start">
+        {/* Both columns end at the same height, except while the sector form is open: it is far taller than the answer. */}
+        <div className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[2fr_1fr] lg:has-[form]:items-start">
           <AnswerBand kind={summarizeToday(sectors, statuses).kind} onStrike={onStrike} unknown={unknown} />
-          <div className="grid gap-6">
+          <div className="flex flex-col gap-6">
             <ScheduledStrikes scheduled={scheduled} />
             {pushPublicKey && (
               <NotificationSignup publicKey={pushPublicKey} sectors={sectors.map(({ id, name }) => ({ id, name }))} />
