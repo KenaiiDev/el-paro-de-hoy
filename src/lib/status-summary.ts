@@ -1,5 +1,5 @@
 import type { SectorConfig } from "@/lib/sectors";
-import type { SectorStatus } from "@/types/strike";
+import type { GeneralStrike, SectorStatus } from "@/types/strike";
 
 /**
  * What a sector card can honestly say. "clear" means that no strike was found in
@@ -12,15 +12,15 @@ export function sectorState(status: SectorStatus | undefined): SectorState {
   return status.isStrikeActive ? "strike" : "clear";
 }
 
-/** A strike announced for a later day. A sector already on strike shows today's strike instead. */
-export function isAnnounced(status: SectorStatus | undefined): boolean {
+/** A strike announced for a later day. One that is already on shows today's strike instead. */
+export function isAnnounced(status: Pick<SectorStatus, "isStrikeActive" | "announced"> | undefined): boolean {
   return status !== undefined && !status.isStrikeActive && status.announced !== undefined;
 }
 
 export interface TodaySummary {
   kind: "strike" | "clear" | "unknown";
   title: string;
-  /** What the answer cannot promise. Only present when no strike was found. */
+  /** What the answer cannot promise, or which sectors a general strike is known to affect. */
   caveat?: string;
   /** Mentions the strikes announced for the coming days, if any. */
   note?: string;
@@ -41,16 +41,31 @@ function clearCaveat(withoutData: readonly SectorConfig[]): string {
   return `${caveat} Sin datos de: ${listFormat.format(withoutData.map((s) => s.name))}.`;
 }
 
-/** The answer to "¿Hay paro hoy?", naming the sectors on strike in display order. */
+/**
+ * The answer to "¿Hay paro hoy?", naming the sectors on strike in display order.
+ * A general strike comes first, but only the sectors confirmed on their own are named.
+ */
 export function summarizeToday(
   sectors: readonly SectorConfig[],
-  statuses: readonly SectorStatus[]
+  statuses: readonly SectorStatus[],
+  general?: GeneralStrike
 ): TodaySummary {
   const byId = new Map(statuses.map((s) => [s.id, s]));
   const onStrike = sectors.filter((s) => byId.get(s.id)?.isStrikeActive).map((s) => s.name);
-  const note = announcedNote(sectors.filter((s) => isAnnounced(byId.get(s.id))).length);
+  const announcedCount = sectors.filter((s) => isAnnounced(byId.get(s.id))).length + (isAnnounced(general) ? 1 : 0);
+  const note = announcedNote(announcedCount);
   const withNote = (summary: TodaySummary): TodaySummary => (note ? { ...summary, note } : summary);
 
+  if (general?.isStrikeActive) {
+    return withNote({
+      kind: "strike",
+      title: "Hoy hay paro general",
+      caveat:
+        onStrike.length > 0
+          ? `Sectores confirmados: ${listFormat.format(onStrike)}.`
+          : "Todavía no confirmamos qué servicios afecta.",
+    });
+  }
   if (onStrike.length > 0) {
     return withNote({ kind: "strike", title: `Sí, hay paro en ${listFormat.format(onStrike)}` });
   }

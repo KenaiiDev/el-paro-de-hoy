@@ -173,6 +173,19 @@ async function resolveRealUrl(googleNewsUrl: string): Promise<string | null> {
   }
 }
 
+export function deduplicateByUrl(links: ArticleLink[]): ArticleLink[] {
+  return Array.from(new Map(links.map((l) => [l.url, l])).values());
+}
+
+/**
+ * Newest first, so older announcements never crowd today's news out of the
+ * articles a sector evaluates. Undated articles count as today's.
+ */
+export function newestFirst(links: ArticleLink[]): ArticleLink[] {
+  const time = (l: ArticleLink) => (l.publishedAt === null ? Infinity : new Date(l.publishedAt).getTime());
+  return [...links].sort((a, b) => time(b) - time(a) || 0);
+}
+
 export interface FetchedArticle {
   /** Plain text of the original article, or "" when it could not be fetched. */
   text: string;

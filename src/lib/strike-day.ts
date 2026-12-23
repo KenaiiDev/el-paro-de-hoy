@@ -1,5 +1,13 @@
-import { SectorStatus } from "@/types/strike";
+import type { AnnouncedStrike } from "@/types/strike";
 import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
+
+/** What a sector's status and a general strike have in common. */
+interface StrikeState {
+  isStrikeActive: boolean;
+  lastUpdate: string;
+  announced?: AnnouncedStrike;
+  affectedLines?: string[];
+}
 
 interface RunContext {
   /** True when this run classified an article as a lifted strike. */
@@ -12,16 +20,16 @@ interface RunContext {
  * runs, so a strike detected earlier today stays active until midnight in
  * Buenos Aires, unless this run finds that it was lifted.
  */
-export function keepTodaysStrike(
-  previous: SectorStatus | null,
-  current: SectorStatus,
+export function keepTodaysStrike<T extends StrikeState>(
+  previous: T | null,
+  current: T,
   { lifted, now }: RunContext
-): SectorStatus {
+): T {
   const activeToday =
     previous !== null && previous.isStrikeActive && isTodayInBuenosAires(previous.lastUpdate, now);
 
   const announced = keepAnnouncement(previous, current, { lifted, now });
-  const withAnnouncement = (s: SectorStatus): SectorStatus => {
+  const withAnnouncement = (s: T): T => {
     const result = { ...s, announced };
     if (!announced) delete result.announced;
     return result;
@@ -31,7 +39,8 @@ export function keepTodaysStrike(
 
   if (current.isStrikeActive) {
     // Items named earlier today still count: a later article may list fewer of them.
-    const affectedLines = Array.from(new Set([...current.affectedLines, ...previous.affectedLines]));
+    if (!current.affectedLines) return withAnnouncement(current);
+    const affectedLines = Array.from(new Set([...current.affectedLines, ...(previous.affectedLines ?? [])]));
     return withAnnouncement({ ...current, affectedLines });
   }
 
@@ -43,10 +52,10 @@ export function keepTodaysStrike(
  * one stays until its day arrives, unless this run finds the strike was lifted.
  */
 function keepAnnouncement(
-  previous: SectorStatus | null,
-  current: SectorStatus,
+  previous: StrikeState | null,
+  current: StrikeState,
   { lifted, now }: RunContext
-): SectorStatus["announced"] {
+): AnnouncedStrike | undefined {
   if (current.announced) return current.announced;
   const earlier = previous?.announced;
   if (lifted || !earlier || earlier.date <= toBuenosAiresIsoDate(now)) return undefined;

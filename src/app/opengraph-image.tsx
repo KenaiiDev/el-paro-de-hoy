@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { SECTORS } from "@/lib/sectors";
 import { summarizeToday, type TodaySummary } from "@/lib/status-summary";
+import { GeneralStrikeService } from "@/services/general-strike.service";
 import { SectorService } from "@/services/sector.service";
 
 export const revalidate = 60;
@@ -17,8 +18,8 @@ const BAND: Record<TodaySummary["kind"], string> = {
 
 /** Shared previews say whether there is a strike today, not just the site name. */
 export default async function OpenGraphImage() {
-  const statuses = await SectorService.getFreshStatuses();
-  const summary = summarizeToday(SECTORS, statuses);
+  const [statuses, general] = await Promise.all([SectorService.getFreshStatuses(), GeneralStrikeService.getFresh()]);
+  const summary = summarizeToday(SECTORS, statuses, general);
   const band = BAND[summary.kind];
 
   return new ImageResponse(

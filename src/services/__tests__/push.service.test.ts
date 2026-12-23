@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PushService, type SectorNews } from "@/services/push.service";
+import { PushService, type StrikeNews } from "@/services/push.service";
 
 const mocks = vi.hoisted(() => ({
   redis: { hgetall: vi.fn(), hset: vi.fn(), hdel: vi.fn(), hexists: vi.fn(), hlen: vi.fn(), set: vi.fn(), incr: vi.fn() },
@@ -10,7 +10,7 @@ vi.mock("@/lib/redis", () => ({ redis: mocks.redis }));
 vi.mock("web-push", () => ({ sendNotification: mocks.sendNotification }));
 
 const NOW = new Date("2026-12-23T12:00:00Z");
-const strike = (id: "subte" | "banking" | "tren"): SectorNews => ({
+const strike = (id: "subte" | "banking" | "tren"): StrikeNews => ({
   status: { id, isStrikeActive: true, affectedLines: [], headline: `Paro ${id}`, lastUpdate: NOW.toISOString() },
 });
 const subscriber = (name: string, sectors: string[]) => ({
@@ -54,6 +54,47 @@ describe("PushService", () => {
     expect(sentTo("both")).toEqual([{ title: "Novedades sobre paros", body: "Paro hoy: Subtes y Bancarios" }]);
     expect(sentTo("one")).toEqual([{ title: "Paro bancario hoy", body: "Paro banking" }]);
     expect(sentTo("none")).toEqual([]);
+  });
+
+  describe("general strike", () => {
+    const general = (overrides: Partial<StrikeNews["status"]> = {}): StrikeNews =>
+      ({
+        status: { id: "general", isStrikeActive: true, headline: "Paro de la CGT hoy", lastUpdate: NOW.toISOString(), ...overrides },
+      }) as StrikeNews;
+    const EVERYONE = { a: subscriber("subte", ["subte"]), b: subscriber("health", ["health"]) };
+
+    it("reaches every subscriber, next to the news of their own sectors", async () => {
+      store(EVERYONE);
+
+      await PushService.notify([strike("subte"), general()], NOW);
+
+      expect(sentTo("health")).toEqual([{ title: "Paro general hoy", body: "Paro de la CGT hoy" }]);
+      expect(sentTo("subte")).toEqual([{ title: "Novedades sobre paros", body: "Paro general hoy\nParo hoy: Subtes" }]);
+    });
+
+    it("is announced once per day of strike", async () => {
+      const announced = { date: "2026-12-29", headline: "La CGT convocó a un paro general", url: "https://example.com" };
+      store(EVERYONE);
+      await PushService.notify([general({ isStrikeActive: false, announced })], NOW);
+      expect(sentTo("health")).toEqual([
+        { title: "Paro general anunciado para el martes 29/12", body: "La CGT convocó a un paro general" },
+      ]);
+
+      mocks.sendNotification.mockClear();
+      store(EVERYONE, { general: { announced: ["2026-12-29"] } });
+      await PushService.notify([general({ isStrikeActive: false, announced })], NOW);
+      expect(mocks.sendNotification).not.toHaveBeenCalled();
+    });
+
+    it("tells everyone when it is lifted", async () => {
+      store(EVERYONE, { general: { activeOn: "2026-12-23", announced: [], noticedAt: "2026-12-23T10:00:00Z" } });
+      const lift = { headline: "La CGT levantó el paro general", publishedAt: "2026-12-23T11:00:00Z" };
+
+      await PushService.notify([{ ...general({ isStrikeActive: false }), lift }], NOW);
+
+      expect(sentTo("health")).toEqual([{ title: "Se levantó el paro general", body: lift.headline }]);
+      expect(sentTo("subte")).toHaveLength(1);
+    });
   });
 
   it("remembers what it notified before sending it", async () => {

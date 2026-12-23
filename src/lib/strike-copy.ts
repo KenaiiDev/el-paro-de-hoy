@@ -1,5 +1,5 @@
 import type { SectorConfig } from "@/lib/sectors";
-import type { SectorId, SectorStatus } from "@/types/strike";
+import type { SectorStatus, StrikeScope } from "@/types/strike";
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
@@ -10,7 +10,8 @@ export function formatAnnouncedDate(iso: string): string {
   return `${WEEKDAYS[weekday]} ${day}/${month}`;
 }
 
-const STRIKE_TITLES: Record<SectorId, string> = {
+const STRIKE_TITLES: Record<StrikeScope, string> = {
+  general: "Paro general",
   subte: "Paro de subtes",
   tren: "Paro de trenes",
   colectivo: "Paro de colectivos",
@@ -23,8 +24,8 @@ const STRIKE_TITLES: Record<SectorId, string> = {
   justice: "Paro judicial",
 };
 
-/** Headline for a sector on strike, as a newspaper would print it. */
-export function strikeTitle(id: SectorId): string {
+/** Headline for a strike, as a newspaper would print it. */
+export function strikeTitle(id: StrikeScope): string {
   return STRIKE_TITLES[id];
 }
 

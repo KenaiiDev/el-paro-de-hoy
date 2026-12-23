@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sendNotification } from "web-push";
-import type { SectorId, SectorStatus } from "@/types/strike";
+import type { GeneralStrike, SectorStatus, StrikeScope } from "@/types/strike";
 import { mapSettled } from "@/lib/concurrency";
 import { composeMessage, isQuietHour, planNotices, type LiftedArticle, type Notice, type NoticeLog } from "@/lib/push/notices";
 import type { Subscriber } from "@/lib/push/subscription";
@@ -25,9 +25,9 @@ const SEND_TIMEOUT_MS = 5000;
 /** A phone that was off for longer than this gets no stale notice. */
 const MESSAGE_TTL_SECONDS = 12 * 60 * 60;
 
-/** What a scraper run found out about a sector. */
-export interface SectorNews {
-  status: SectorStatus;
+/** What a scraper run found out about a sector or a general strike. */
+export interface StrikeNews {
+  status: SectorStatus | GeneralStrike;
   lift?: LiftedArticle;
 }
 
@@ -48,8 +48,8 @@ function vapidFromEnv(): VapidDetails | null {
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /** Records what is new since the last notices. It is saved before sending: a crash may lose a notice, never repeat it. */
-async function takePendingNotices(news: SectorNews[], now: Date): Promise<Notice[]> {
-  const logs = await redis.hgetall<Record<SectorId, NoticeLog>>(LOG_KEY);
+async function takePendingNotices(news: StrikeNews[], now: Date): Promise<Notice[]> {
+  const logs = await redis.hgetall<Record<StrikeScope, NoticeLog>>(LOG_KEY);
   const updated: Record<string, NoticeLog> = {};
   const pending = news.flatMap(({ status, lift }) => {
     const { notices, log } = planNotices(status, { log: logs?.[status.id] ?? null, lift, now });
@@ -66,7 +66,7 @@ async function deliver(notices: Notice[], vapidDetails: VapidDetails, now: Date)
   const deadline = Date.now() + SEND_BUDGET_MS;
 
   const settled = await mapSettled(subscribers, SEND_CONCURRENCY, async ([field, { endpoint, keys, sectors }]) => {
-    const relevant = notices.filter((n) => sectors.includes(n.sector));
+    const relevant = notices.filter((n) => n.sector === "general" || sectors.includes(n.sector));
     if (relevant.length === 0) return;
     if (Date.now() > deadline) throw new Error("out of time");
     try {
@@ -120,7 +120,7 @@ export const PushService = {
   },
 
   /** Tells subscribers what changed. Never throws: notices must not break a scraper run. */
-  async notify(news: SectorNews[], now: Date = new Date()): Promise<void> {
+  async notify(news: StrikeNews[], now: Date = new Date()): Promise<void> {
     const vapidDetails = vapidFromEnv();
     if (!vapidDetails || isQuietHour(now)) return;
     try {
