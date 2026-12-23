@@ -113,6 +113,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     const classification = classifyHeadline(article.title, sector, new Date(), article.publishedAt);
     let { verdict, reason } = classification;
     let linesFound = 0;
+    let isVerified = true;
 
     // Articles come newest first, so this one was written before the strike was lifted.
     const isOlderThanLift =
@@ -136,19 +137,30 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       reason = "paro de transporte hoy, confirmado en el cuerpo de la nota";
     }
 
-    if (verdict === "active") {
-      // Every active verdict opens the article: its own date exposes recycled notes.
-      const { text, publishedAt } = await loadPage();
-      if (publishedAt !== null && isRecycledArticle(publishedAt, new Date(), article.publishedAt)) {
+    // Google News serves years-old articles as new, so nothing is shown or
+    // notified on the word of an article whose own page does not back its date.
+    if (verdict === "active" || verdict === "announced" || verdict === "lifted") {
+      const { publishedAt } = await loadPage();
+      if (publishedAt === null) {
+        isVerified = false;
+        if (verdict !== "lifted") {
+          verdict = "possible";
+          reason = "no se pudo verificar la fecha de la nota";
+        }
+      } else if (isRecycledArticle(publishedAt, new Date(), article.publishedAt)) {
+        isVerified = false;
         verdict = "past";
         reason = `nota reciclada, publicada el ${toBuenosAiresIsoDate(new Date(publishedAt))}`;
-      } else if (listsAffected) {
-        // A level often appears only in the headline ("Paro universitario hoy").
-        const source = sector.kind === "education" ? `${article.title}. ${text}` : text;
-        const lines = extractAffectedLines(source, sector.kind);
-        lines.forEach((l) => affectedLines.add(l));
-        linesFound = lines.length;
       }
+    }
+
+    if (verdict === "active" && listsAffected) {
+      const { text } = await loadPage();
+      // A level often appears only in the headline ("Paro universitario hoy").
+      const source = sector.kind === "education" ? `${article.title}. ${text}` : text;
+      const lines = extractAffectedLines(source, sector.kind);
+      lines.forEach((l) => affectedLines.add(l));
+      linesFound = lines.length;
     }
 
     // Only a strong sector match names the day: a loose "transporte" would mislabel the card.
@@ -158,7 +170,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     }
 
     // Undated, it could be about any earlier strike.
-    if (classification.confirmsLift && article.publishedAt) {
+    if (classification.confirmsLift && isVerified && article.publishedAt) {
       lift ??= { headline: article.title, publishedAt: article.publishedAt };
     }
 

@@ -4,7 +4,8 @@ import { SectorId, SectorStatus } from "@/types/strike";
 import { SECTORS } from "@/lib/sectors";
 import { isTodayInBuenosAires } from "@/lib/time";
 
-const cacheKey = (id: SectorId) => `strike:v2:${id}`;
+/** Changing the version discards the stored statuses until the next run. */
+const cacheKey = (id: SectorId) => `strike:v3:${id}`;
 
 /** Los estados sólo valen para el día; el TTL limpia lo que quede colgado. */
 const STATUS_TTL_SECONDS = 48 * 60 * 60;
