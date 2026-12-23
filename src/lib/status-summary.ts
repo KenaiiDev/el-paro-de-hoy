@@ -1,14 +1,16 @@
 import type { SectorConfig } from "@/lib/sectors";
+import { isStrikeOver } from "@/lib/strike-day";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
 
 /**
  * What a sector card can honestly say. "clear" means that no strike was found in
- * the news, not that the service runs normally; "unknown" means there is no data.
+ * the news, not that the service runs normally; "over" that today's strike ended; "unknown" means there is no data.
  */
-export type SectorState = "strike" | "clear" | "unknown";
+export type SectorState = "strike" | "over" | "clear" | "unknown";
 
-export function sectorState(status: SectorStatus | undefined): SectorState {
+export function sectorState(status: SectorStatus | undefined, now: Date = new Date()): SectorState {
   if (!status) return "unknown";
+  if (isStrikeOver(status, now)) return "over";
   return status.isStrikeActive ? "strike" : "clear";
 }
 
@@ -18,7 +20,7 @@ export function isAnnounced(status: Pick<SectorStatus, "isStrikeActive" | "annou
 }
 
 export interface TodaySummary {
-  kind: "strike" | "clear" | "unknown";
+  kind: "strike" | "over" | "clear" | "unknown";
   title: string;
   /** What the answer cannot promise, or which sectors a general strike is known to affect. */
   caveat?: string;
@@ -48,26 +50,35 @@ function clearCaveat(withoutData: readonly SectorConfig[]): string {
 export function summarizeToday(
   sectors: readonly SectorConfig[],
   statuses: readonly SectorStatus[],
-  general?: GeneralStrike
+  general?: GeneralStrike,
+  now: Date = new Date()
 ): TodaySummary {
   const byId = new Map(statuses.map((s) => [s.id, s]));
-  const onStrike = sectors.filter((s) => byId.get(s.id)?.isStrikeActive).map((s) => s.name);
+  const hadStrike = sectors.filter((s) => byId.get(s.id)?.isStrikeActive).map((s) => s.name);
+  const onStrike = sectors.filter((s) => sectorState(byId.get(s.id), now) === "strike").map((s) => s.name);
   const announcedCount = sectors.filter((s) => isAnnounced(byId.get(s.id))).length + (isAnnounced(general) ? 1 : 0);
   const note = announcedNote(announcedCount);
   const withNote = (summary: TodaySummary): TodaySummary => (note ? { ...summary, note } : summary);
 
-  if (general?.isStrikeActive) {
+  if (general?.isStrikeActive && !isStrikeOver(general, now)) {
     return withNote({
       kind: "strike",
       title: "Hoy hay paro general",
       caveat:
-        onStrike.length > 0
-          ? `Sectores confirmados: ${listFormat.format(onStrike)}.`
+        hadStrike.length > 0
+          ? `Sectores confirmados: ${listFormat.format(hadStrike)}.`
           : "Todavía no confirmamos qué servicios afecta.",
     });
   }
   if (onStrike.length > 0) {
     return withNote({ kind: "strike", title: `Sí, hay paro en ${listFormat.format(onStrike)}` });
+  }
+  if (general?.isStrikeActive || hadStrike.length > 0) {
+    return withNote({
+      kind: "over",
+      title: general?.isStrikeActive ? "Terminó el paro general" : `Terminó el paro en ${listFormat.format(hadStrike)}`,
+      caveat: "Según el horario anunciado. Puede haber demoras.",
+    });
   }
   if (statuses.length === 0) return { kind: "unknown", title: "Todavía no hay datos de hoy" };
   return withNote({
@@ -77,16 +88,17 @@ export function summarizeToday(
   });
 }
 
-/** Strikes first, then announcements, then the rest; sector order is kept inside each group. */
+/** Strikes first, then the ones that ended today, announcements and the rest; sector order is kept inside each group. */
 export function orderSectors<T extends SectorConfig>(
   sectors: readonly T[],
-  statuses: readonly SectorStatus[]
+  statuses: readonly SectorStatus[],
+  now: Date = new Date()
 ): T[] {
   const byId = new Map(statuses.map((s) => [s.id, s]));
   const rank = (sector: T) => {
     const status = byId.get(sector.id);
-    if (status?.isStrikeActive) return 0;
-    return isAnnounced(status) ? 1 : 2;
+    if (status?.isStrikeActive) return isStrikeOver(status, now) ? 1 : 0;
+    return isAnnounced(status) ? 2 : 3;
   };
   return [...sectors].sort((a, b) => rank(a) - rank(b));
 }

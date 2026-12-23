@@ -1,6 +1,7 @@
 import type { GeneralStrike, SectorStatus, StrikeHours, StrikeScope } from "@/types/strike";
 import { getSector } from "@/lib/sectors";
 import { isAnnounced } from "@/lib/status-summary";
+import { isStrikeOver } from "@/lib/strike-day";
 import { formatAnnouncedDate, hoursText, strikeTitle } from "@/lib/strike-copy";
 import { BUENOS_AIRES_TZ, toBuenosAiresIsoDate } from "@/lib/time";
 
@@ -56,7 +57,8 @@ export function planNotices(
   const sector = status.id;
 
   if (status.isStrikeActive) {
-    if (log.activeOn !== today) {
+    // One found when it already ended is no news; if it is extended, the next run tells.
+    if (log.activeOn !== today && !isStrikeOver(status, now)) {
       notices.push({ kind: "active", sector, date: today, headline: status.headline ?? "", ...(status.hours && { hours: status.hours }) });
       log.activeOn = today;
       log.noticedAt = now.toISOString();

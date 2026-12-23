@@ -72,6 +72,19 @@ export function isTodayInBuenosAires(iso: string, now: Date = new Date()): boole
   return isSameCalendarDate(toBuenosAiresDate(instant), toBuenosAiresDate(now));
 }
 
+const clockFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUENOS_AIRES_TZ,
+  hour: "numeric",
+  minute: "numeric",
+  hourCycle: "h23",
+});
+
+/** Minutes since midnight in Buenos Aires. */
+export function minutesInBuenosAires(instant: Date = new Date()): number {
+  const parts = Object.fromEntries(clockFormat.formatToParts(instant).map((p) => [p.type, p.value]));
+  return Number(parts.hour) * 60 + Number(parts.minute);
+}
+
 const datelineFormat = new Intl.DateTimeFormat("es-AR", {
   timeZone: BUENOS_AIRES_TZ,
   weekday: "long",

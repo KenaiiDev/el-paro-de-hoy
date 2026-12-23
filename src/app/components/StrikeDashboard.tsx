@@ -1,6 +1,7 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
-import { isAnnounced, orderSectors, summarizeToday } from "@/lib/status-summary";
+import { isAnnounced, orderSectors, sectorState, summarizeToday } from "@/lib/status-summary";
+import { isStrikeOver } from "@/lib/strike-day";
 import { strikeTitle } from "@/lib/strike-copy";
 import { AnswerBand } from "./AnswerBand";
 import { LastSync } from "./LastSync";
@@ -12,6 +13,8 @@ interface StrikeDashboardProps {
   sectors: readonly SectorConfig[];
   statuses: SectorStatus[];
   general?: GeneralStrike;
+  /** When the page is made: it decides which strikes are already over. */
+  now: Date;
   lastUpdate: string | undefined;
   /** Today in Buenos Aires, e.g. "martes, 22 de diciembre de 2026". */
   dateline: string;
@@ -19,14 +22,15 @@ interface StrikeDashboardProps {
   pushPublicKey: string | null;
 }
 
-export function StrikeDashboard({ sectors, statuses, general, lastUpdate, dateline, pushPublicKey }: StrikeDashboardProps) {
+export function StrikeDashboard({ sectors, statuses, general, now, lastUpdate, dateline, pushPublicKey }: StrikeDashboardProps) {
   const byId = new Map(statuses.map((s) => [s.id, s]));
   const statusOf = (id: SectorConfig["id"]) => byId.get(id);
-  const ordered = orderSectors(sectors, statuses);
+  const ordered = orderSectors(sectors, statuses, now);
+  const summary = summarizeToday(sectors, statuses, general, now);
 
   const onStrike = ordered.flatMap((sector) => {
     const status = statusOf(sector.id);
-    return status?.isStrikeActive ? [{ sector, status }] : [];
+    return status && sectorState(status, now) === (summary.kind === "over" ? "over" : "strike") ? [{ sector, status }] : [];
   });
   const scheduledSectors = ordered.flatMap((sector) => {
     const status = statusOf(sector.id);
@@ -54,8 +58,8 @@ export function StrikeDashboard({ sectors, statuses, general, lastUpdate, dateli
         {/* Both columns end at the same height, except while the sector form is open: it is far taller than the answer. */}
         <div className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[2fr_1fr] lg:has-[form]:items-start">
           <AnswerBand
-            summary={summarizeToday(sectors, statuses, general)}
-            general={general?.isStrikeActive ? general : undefined}
+            summary={summary}
+            general={general?.isStrikeActive && !isStrikeOver(general, now) ? general : undefined}
             onStrike={onStrike}
           />
           <div className="flex flex-col gap-6">
@@ -65,7 +69,7 @@ export function StrikeDashboard({ sectors, statuses, general, lastUpdate, dateli
             )}
           </div>
         </div>
-        <SectorList sectors={ordered} statusOf={statusOf} />
+        <SectorList sectors={ordered} statusOf={statusOf} now={now} />
       </main>
     </>
   );

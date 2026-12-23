@@ -52,6 +52,11 @@ export function hoursText({ from, to, staggered }: StrikeHours): string {
   return `De ${formatTime(from)} a ${formatTime(to)}${staggered ? ", escalonado" : ""}`;
 }
 
+/** "a las 15": when the strike ended, going by the hours announced. */
+export function endText({ to }: StrikeHours): string {
+  return `a las ${formatTime(to)}`;
+}
+
 /** "D y H: 11 a 12 · B y C: 12 a 13", with turns that do not break across lines, or undefined when every line stops at the same time. */
 export function scheduleText({ staggered, lines }: StrikeHours): string | undefined {
   if (!staggered || !lines) return undefined;

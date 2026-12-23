@@ -1,5 +1,5 @@
 import type { AnnouncedStrike, StrikeHours } from "@/types/strike";
-import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
+import { isTodayInBuenosAires, minutesInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
 
 /** What a sector's status and a general strike have in common. */
 interface StrikeState {
@@ -8,6 +8,30 @@ interface StrikeState {
   announced?: AnnouncedStrike;
   affectedLines?: string[];
   hours?: StrikeHours;
+}
+
+/** Saying "it is over" by mistake is worse than saying it late, so one outlet is not enough. */
+const OUTLETS_TO_END = 2;
+
+/**
+ * Whether today's strike already ended, going by the hours announced. It stays
+ * `isStrikeActive`: there was a strike today, and an article may still extend it.
+ */
+export function isStrikeOver(
+  strike: Pick<StrikeState, "isStrikeActive" | "hours"> | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!strike?.isStrikeActive || !strike.hours) return false;
+  return (strike.hours.outlets ?? 0) >= OUTLETS_TO_END && minutesInBuenosAires(now) >= strike.hours.to;
+}
+
+/** An article read earlier may be the only one with the hours, or one of those that agreed on them. */
+function keepHours(previous: StrikeHours | undefined, current: StrikeHours | undefined): StrikeHours | undefined {
+  if (!current || !previous) return current ?? previous;
+  if (current.from !== previous.from || current.to !== previous.to) return current;
+  const lines = current.lines ?? previous.lines;
+  const outlets = Math.max(current.outlets ?? 0, previous.outlets ?? 0);
+  return { ...current, ...(lines && { lines }), outlets };
 }
 
 interface RunContext {
@@ -40,8 +64,7 @@ export function keepTodaysStrike<T extends StrikeState>(
 
   if (current.isStrikeActive) {
     // Items named earlier today still count: a later article may list fewer of them.
-    // An article read earlier may have been the only one with the hours.
-    const hours = current.hours ?? previous.hours;
+    const hours = keepHours(previous.hours, current.hours);
     const withHours = hours ? { ...current, hours } : current;
     if (!current.affectedLines) return withAnnouncement(withHours);
     const affectedLines = Array.from(new Set([...current.affectedLines, ...(previous.affectedLines ?? [])]));

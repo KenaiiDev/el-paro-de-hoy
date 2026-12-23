@@ -24,6 +24,8 @@ export interface StrikeHours {
   /** The lines take turns instead of stopping together. */
   staggered?: true;
   lines?: LineHours[];
+  /** How many outlets give these hours. */
+  outlets?: number;
 }
 
 /** What a notice or a history record is about: one sector, or a general strike, which is not a sector. */

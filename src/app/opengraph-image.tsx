@@ -12,6 +12,7 @@ export const contentType = "image/png";
 // Same ink-saving palette as the page: the band color is the answer.
 const BAND: Record<TodaySummary["kind"], string> = {
   strike: "#9b3d33",
+  over: "#6b6760",
   clear: "#4f5b3e",
   unknown: "#6b6760",
 };

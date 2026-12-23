@@ -132,6 +132,48 @@ describe("summarizeToday with a general strike", () => {
   });
 });
 
+describe("when a strike is over", () => {
+  const NOW = new Date("2026-12-21T19:00:00Z"); // 16:00 in Buenos Aires
+  const until = (id: SectorStatus["id"], to: number): SectorStatus => ({
+    ...status(id, true),
+    hours: { from: 600, to: to * 60, outlets: 2 },
+  });
+  const general = (to: number): GeneralStrike => ({
+    id: "general", isStrikeActive: true, lastUpdate: "2026-12-21T18:00:00Z", hours: { from: 600, to: to * 60, outlets: 2 },
+  });
+
+  it("says that it is over, and on whose word", () => {
+    expect(sectorState(until("subte", 15), NOW)).toBe("over");
+    expect(summarizeToday(SECTORS, [until("subte", 15), status("tren", false)], undefined, NOW)).toEqual({
+      kind: "over",
+      title: "Terminó el paro en Subtes",
+      caveat: "Según el horario anunciado. Puede haber demoras.",
+    });
+  });
+
+  it("names only the sectors still on strike while there are any", () => {
+    expect(summarizeToday(SECTORS, [until("subte", 15), until("banking", 17)], undefined, NOW)).toEqual({
+      kind: "strike",
+      title: "Sí, hay paro en Bancarios",
+    });
+  });
+
+  it("ends the general strike apart from the sectors", () => {
+    expect(summarizeToday(SECTORS, [until("banking", 17)], general(14), NOW).title).toBe("Sí, hay paro en Bancarios");
+    expect(summarizeToday(SECTORS, [until("subte", 15)], general(14), NOW).title).toBe("Terminó el paro general");
+    expect(summarizeToday(SECTORS, [until("subte", 15)], general(17), NOW)).toMatchObject({
+      kind: "strike",
+      title: "Hoy hay paro general",
+      caveat: "Sectores confirmados: Subtes.",
+    });
+  });
+
+  it("lists the finished strikes after the ones still on", () => {
+    const ids = orderSectors(SECTORS, [until("subte", 15), until("banking", 17)], NOW).map((s) => s.id);
+    expect(ids.slice(0, 2)).toEqual(["banking", "subte"]);
+  });
+});
+
 describe("orderSectors", () => {
   it("puts strikes first, then announcements, then the rest, keeping sector order in each group", () => {
     const statuses = [

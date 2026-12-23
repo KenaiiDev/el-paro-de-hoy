@@ -69,6 +69,18 @@ describe("PushService", () => {
     expect(sentTo("both")).toEqual([{ title: "Novedades sobre paros", body: "Paro hoy: Subtes (de 11 a 15) y Bancarios" }]);
   });
 
+  it("does not announce a strike that is already over", async () => {
+    store({ a: subscriber("a", ["subte"]) });
+    const news = strike("subte"); // It is 9:00 in Buenos Aires.
+    const until = (to: number): StrikeNews => ({ ...news, status: { ...news.status, hours: { from: 0, to: to * 60, outlets: 2 } } });
+
+    await PushService.notify([until(8)], NOW);
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+
+    await PushService.notify([until(12)], NOW);
+    expect(sentTo("a")).toHaveLength(1);
+  });
+
   describe("general strike", () => {
     const general = (overrides: Partial<StrikeNews["status"]> = {}): StrikeNews =>
       ({
