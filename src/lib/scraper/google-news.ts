@@ -5,6 +5,7 @@ import { toBuenosAiresIsoDate } from "@/lib/time";
 import { domainFromUrl } from "@/lib/history/snapshot";
 import { createThrottle, withRetry } from "@/lib/throttle";
 import { STRIKE_TERMS } from "./classifier";
+import { decodeHtml } from "./html-encoding";
 import { hasAnyTerm, normalize } from "./text";
 
 export interface ArticleLink {
@@ -265,13 +266,15 @@ export async function fetchArticle(googleNewsUrl: string): Promise<FetchedArticl
   if (!realUrl) return empty;
 
   try {
-    const { data } = await axios.get(realUrl, {
+    const { data, headers } = await axios.get<ArrayBuffer>(realUrl, {
+      responseType: "arraybuffer",
       headers: REQUEST_HEADERS,
       timeout: ARTICLE_TIMEOUT_MS,
       maxRedirects: 5,
     });
 
-    const html = String(data);
+    const contentType = headers["content-type"];
+    const html = decodeHtml(new Uint8Array(data), typeof contentType === "string" ? contentType : undefined);
     const publishedAt = extractPublishedAt(html);
     const $ = cheerio.load(html);
     $("script, style, nav, header, footer, aside").remove();
