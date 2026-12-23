@@ -417,10 +417,10 @@ describe("GET /api/scraper", () => {
 
       await run();
 
-      expect(mocks.updateGeneral).toHaveBeenCalledWith(expect.objectContaining({ hours: { from: 600, to: 840 } }));
+      expect(mocks.updateGeneral).toHaveBeenCalledWith(expect.objectContaining({ hours: { from: 600, to: 840, outlets: expect.any(Number) } }));
       expect(savedSector("subte").hours).toMatchObject({ from: 660, to: 900, staggered: true });
       expect(savedSector("subte").hours.lines).toHaveLength(7);
-      expect(savedSector("banking").hours).toEqual({ from: 780, to: 1020 });
+      expect(savedSector("banking").hours).toMatchObject({ from: 780, to: 1020 });
       expect(savedSector("colectivo").hours).toBeUndefined();
     });
 

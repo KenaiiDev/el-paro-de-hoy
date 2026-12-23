@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepTodaysStrike } from "@/lib/strike-day";
+import { isStrikeOver, keepTodaysStrike } from "@/lib/strike-day";
 import { SectorStatus } from "@/types/strike";
 
 const NOW = new Date("2026-12-04T18:00:00Z"); // 15:00 in Buenos Aires
@@ -18,7 +18,38 @@ const morningStrike = status({
   lastUpdate: "2026-12-04T12:00:00Z",
 });
 
+describe("isStrikeOver", () => {
+  // NOW is 15:00 in Buenos Aires.
+  const strike = (to: number, outlets: number, isStrikeActive = true) =>
+    status({ isStrikeActive, hours: { from: 600, to: to * 60, outlets } });
+
+  it("is over once the hours that two outlets give have passed", () => {
+    expect(isStrikeOver(strike(15, 2), NOW)).toBe(true);
+    expect(isStrikeOver(strike(16, 2), NOW)).toBe(false);
+  });
+
+  it("does not trust a single outlet, nor a strike without hours", () => {
+    expect(isStrikeOver(strike(14, 1), NOW)).toBe(false);
+    expect(isStrikeOver(status({ isStrikeActive: true }), NOW)).toBe(false);
+  });
+
+  it("needs a strike", () => {
+    expect(isStrikeOver(strike(14, 2, false), NOW)).toBe(false);
+    expect(isStrikeOver(undefined, NOW)).toBe(false);
+  });
+});
+
 describe("keepTodaysStrike", () => {
+  it("does not forget how many outlets agreed when a later run reads fewer", () => {
+    const hours = { from: 600, to: 840, outlets: 3 };
+    const previous: SectorStatus = { ...morningStrike, hours };
+    const run = { lifted: false, now: NOW };
+    const now = (to: number) => status({ isStrikeActive: true, hours: { from: 600, to, outlets: 1 } });
+    expect(keepTodaysStrike(previous, now(840), run).hours?.outlets).toBe(3);
+    // The strike was extended: the new hours start from scratch.
+    expect(keepTodaysStrike(previous, now(1080), run).hours).toEqual({ from: 600, to: 1080, outlets: 1 });
+  });
+
   it("keeps the hours read earlier until an article gives other ones", () => {
     const hours = { from: 600, to: 840 };
     const previous: SectorStatus = { ...morningStrike, hours };

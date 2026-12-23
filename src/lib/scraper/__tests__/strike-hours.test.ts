@@ -78,7 +78,7 @@ describe("agreeOnHours", () => {
   });
 
   it("takes the hours most outlets give", () => {
-    expect(agreeOnHours([source("a", 10, 14), source("b", 11, 15), source("c", 11, 15)])).toMatchObject({ from: h(11), to: h(15) });
+    expect(agreeOnHours([source("a", 10, 14), source("b", 11, 15), source("c", 11, 15)])).toMatchObject({ from: h(11), to: h(15), outlets: 2 });
   });
 
   it("counts an outlet once", () => {
@@ -92,6 +92,6 @@ describe("agreeOnHours", () => {
 
   it("keeps the fullest schedule among those that agree", () => {
     const lines = [{ line: "Subte A", from: h(14), to: h(15) }, { line: "Subte D", from: h(11), to: h(12) }];
-    expect(agreeOnHours([source("a", 11, 15), source("b", 11, 15, lines)])).toEqual({ from: h(11), to: h(15), staggered: true, lines });
+    expect(agreeOnHours([source("a", 11, 15), source("b", 11, 15, lines)])).toEqual({ from: h(11), to: h(15), staggered: true, lines, outlets: 2 });
   });
 });

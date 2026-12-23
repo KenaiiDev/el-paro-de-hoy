@@ -141,7 +141,8 @@ export function agreeOnHours(sources: HoursSource[]): StrikeHours | undefined {
     .sort((a, b) => b.outlets - a.outlets);
   if (ranked.length === 0 || ranked[0].outlets === ranked[1]?.outlets) return undefined;
 
-  return ranked[0].group
+  const fullest = ranked[0].group
     .map((s) => s.hours)
     .reduce((best, hours) => ((hours.lines?.length ?? 0) > (best.lines?.length ?? 0) ? hours : best));
+  return { ...fullest, outlets: ranked[0].outlets };
 }

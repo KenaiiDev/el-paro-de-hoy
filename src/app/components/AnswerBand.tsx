@@ -1,19 +1,20 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
 import type { TodaySummary } from "@/lib/status-summary";
-import { affectedText, hoursText, scheduleText, strikeTitle } from "@/lib/strike-copy";
+import { affectedText, endText, hoursText, scheduleText, strikeTitle } from "@/lib/strike-copy";
 import { Halftone } from "./Halftone";
 
 interface AnswerBandProps {
   summary: TodaySummary;
   /** Today's general strike, if there is one. */
   general?: GeneralStrike;
-  /** Sectors on strike today, in display order. */
+  /** Sectors still on strike or, once every strike is over, the ones that had one. In display order. */
   onStrike: { sector: SectorConfig; status: SectorStatus }[];
 }
 
 const BAND_COLORS: Record<TodaySummary["kind"], string> = {
   strike: "bg-strike-band",
+  over: "bg-unknown",
   clear: "bg-calm",
   unknown: "bg-unknown",
 };
@@ -81,6 +82,19 @@ export function AnswerBand({ summary: { kind, title, caveat }, general, onStrike
             <Halftone>{title}</Halftone>
           </h1>
           {caveat && <p className="mt-3 text-xl">{caveat}</p>}
+          {kind === "over" && (
+            <ul className="mt-4 divide-y divide-paper-ink/30">
+              {onStrike.map(({ sector, status }) => (
+                <li key={sector.id} className="py-3 last:pb-0">
+                  <p className="text-xl font-bold">
+                    {strikeTitle(sector.id)}
+                    {status.hours && `: terminó ${endText(status.hours)}`}
+                  </p>
+                  <Source headline={status.headline} url={status.sourceUrl} />
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </section>

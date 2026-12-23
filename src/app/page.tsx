@@ -2,6 +2,7 @@ import { SectorService } from "@/services/sector.service";
 import { GeneralStrikeService } from "@/services/general-strike.service";
 import { PushService } from "@/services/push.service";
 import { SECTORS } from "@/lib/sectors";
+import { summarizeToday } from "@/lib/status-summary";
 import { formatBuenosAiresDateline } from "@/lib/time";
 import { DynamicFavicon } from "./components/DynamicFavicon";
 import { StrikeDashboard } from "./components/StrikeDashboard";
@@ -18,7 +19,8 @@ function latestUpdate(statuses: { lastUpdate: string }[]): string | undefined {
 export default async function HomePage() {
   const [statuses, general] = await Promise.all([SectorService.getFreshStatuses(), GeneralStrikeService.getFresh()]);
 
-  const hasAnyStrike = general?.isStrikeActive || statuses.some((s) => s.isStrikeActive);
+  const now = new Date();
+  const hasAnyStrike = summarizeToday(SECTORS, statuses, general, now).kind === "strike";
   const lastUpdate = latestUpdate(statuses);
 
   return (
@@ -29,6 +31,7 @@ export default async function HomePage() {
         sectors={SECTORS}
         statuses={statuses}
         general={general}
+        now={now}
         lastUpdate={lastUpdate}
         dateline={formatBuenosAiresDateline()}
         pushPublicKey={PushService.publicKey()}

@@ -12,7 +12,7 @@ La app busca en Google News, varias veces por día, noticias sobre paros en **10
 
 - **La respuesta, arriba de todo:** "Hoy: sí." con cada paro activo y el enlace a la nota de origen. Si no encuentra ninguno, dice "No encontramos paros hoy", sin afirmar que todo funcione con normalidad. Si todavía no hay datos del día, también lo dice.
 - **Qué está afectado:** las líneas en colectivos, trenes y subtes, o los niveles en educación (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
-- **Horarios:** cuándo es el paro ("De 11 a 15, escalonado") y, en subtes, el turno de cada línea. Si las notas no lo dicen o se contradicen, no se muestra.
+- **Horarios:** cuándo es el paro ("De 11 a 15, escalonado") y, en subtes, el turno de cada línea. Si las notas no lo dicen o se contradicen, no se muestra. Pasada la hora de fin, si la dan al menos dos medios, dice "Terminó".
 - **Paro general:** un aviso propio, arriba de los sectores. No marca a ningún sector en paro: cada uno necesita una nota que lo confirme.
 - **Paros programados:** los anunciados para los próximos días, con su fecha y la nota.
 - **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Primero van los sectores con paro y después los que tienen uno anunciado.
