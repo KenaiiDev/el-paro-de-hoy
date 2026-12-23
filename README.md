@@ -4,7 +4,7 @@ Una app simple que responde la pregunta más importante de la mañana: **¿hay p
 
 Porque nadie quiere enterarse de sorpresas al salir de casa.
 
-**[Ver app en vivo](https://el-paro-de-hoy.vercel.app/)**
+**[Ver app en vivo](https://hayparo.com.ar/)**
 
 ## ¿Qué hace?
 
