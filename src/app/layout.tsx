@@ -14,7 +14,7 @@ const tinos = Tinos({
 export const metadata: Metadata = {
   title: "¿Hay paro? | Buenos Aires",
   description:
-    "Consultá en tiempo real si hay paro en transporte, educación, salud, aeronáutico, bancarios, justicia y más en Buenos Aires y Argentina.",
+    "Consultá si hoy hay paro en transporte, educación, salud, aeronáutico, bancarios, justicia y más en Buenos Aires y Argentina. Se actualiza varias veces por día.",
   keywords: [
     "paro",
     "transporte",
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "¿Hay paro?",
     description:
-      "Estado en tiempo real de paros por sector en Buenos Aires y Argentina",
+      "Paros de hoy y anunciados, por sector, en Buenos Aires y Argentina. Se actualiza varias veces por día.",
     type: "website",
   },
 };
