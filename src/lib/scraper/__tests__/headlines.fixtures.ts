@@ -99,12 +99,12 @@ export const HEADLINE_FIXTURES: HeadlineFixture[] = [
   { title: "¿Hay clases hoy? Paro universitario en la UBA", expected: { education: "possible" } },
   { title: "Paro de colectivos hoy: qué líneas funcionan?", expected: { colectivo: "active" } },
 
-  // --- Otras jurisdicciones (sectores con alcance AMBA) --------------------
+  // --- Otras jurisdicciones ------------------------------------------------
   { title: "Paro de colectivos en Córdoba hoy: no hay servicio urbano", expected: { colectivo: "irrelevant" } },
   { title: "Paro docente en Santa Fe hoy: sin clases en las escuelas", expected: { education: "irrelevant" } },
   { title: "Paro de colectivos en Rosario y el AMBA hoy", expected: { colectivo: "active" } },
   { title: "Paro de colectivos hoy: desvíos en Av. Córdoba y Corrientes", expected: { colectivo: "active" } },
-  { title: "Paro de pilotos en Córdoba hoy: vuelos demorados", expected: { aeronautic: "active" } },
+  { title: "Paro de pilotos en Córdoba hoy: vuelos demorados", expected: { aeronautic: "irrelevant" } },
 
   // --- Varias líneas mencionadas -------------------------------------------
   {
