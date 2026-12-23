@@ -68,7 +68,8 @@ describe("GET /api/scraper", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.fetchLinks.mockResolvedValue(NO_LINKS);
     mocks.getStatus.mockResolvedValue(null);
-    mocks.fetchArticle.mockResolvedValue({ text: "", publishedAt: null });
+    // By default every page confirms it was published today.
+    mocks.fetchArticle.mockImplementation(async () => ({ text: "", publishedAt: new Date().toISOString() }));
   });
 
   afterEach(() => {
@@ -208,12 +209,77 @@ describe("GET /api/scraper", () => {
     expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
   });
 
-  it("still reports the strike when the article date cannot be read", async () => {
-    serveBankStrike(null);
+  describe("an article whose own date does not back it", () => {
+    const UNREADABLE = { text: "", publishedAt: null };
+    const RECYCLED = { text: "", publishedAt: "2022-12-20T03:00:00.000Z" };
+    const serve = (...titles: string[]) => {
+      serveBankStrike(null);
+      mocks.fetchLinks.mockImplementation(async (query: string) =>
+        query === "paro bancario hoy argentina"
+          ? {
+              links: titles.map((title, i) => ({ ...BANK_STRIKE, title, url: `https://example.com/${i}` })),
+              rawElementsFound: titles.length,
+              headlinesRejected: [],
+            }
+          : NO_LINKS
+      );
+    };
+    const bankNews = () =>
+      mocks.notify.mock.calls[0][0].find((n: { status: { id: string } }) => n.status.id === "banking");
 
-    await GET(new NextRequest("http://localhost/api/scraper"));
+    // Seen on 2026-12-23: a note from 2022, listed as new, from a site the server could not open.
+    it.each([
+      ["El Banco Provincia no atenderá hoy por un paro de sus trabajadores", UNREADABLE, "possible"],
+      ["El Banco Provincia no atenderá hoy por un paro de sus trabajadores", RECYCLED, "past"],
+      ["Paro nacional de bancos el viernes", UNREADABLE, "possible"],
+      ["Paro nacional de bancos el viernes", RECYCLED, "past"],
+    ])("neither shows nor notifies it: %s %o", async (title, page, verdict) => {
+      serve(title);
+      mocks.fetchArticle.mockResolvedValue(page);
 
-    expect(mocks.updateStatus).toHaveBeenCalledWith("banking", expect.objectContaining({ isStrikeActive: true }));
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(bankNews().status.isStrikeActive).toBe(false);
+      expect(bankNews().status.announced).toBeUndefined();
+      expect(recordedSector("banking").articles[0]).toMatchObject({ verdict });
+    });
+
+    it.each([UNREADABLE, RECYCLED])("does not tell subscribers the strike was lifted: %o", async (page) => {
+      serve("La Bancaria levantó el paro de hoy");
+      mocks.fetchArticle.mockResolvedValue(page);
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(bankNews().lift).toBeUndefined();
+    });
+
+    it("does not let a recycled lifted article end today's strike", async () => {
+      serve("La Bancaria levantó el paro de hoy");
+      mocks.fetchArticle.mockResolvedValue(RECYCLED);
+      mocks.getStatus.mockImplementation(async (id: string) =>
+        id === "banking"
+          ? { id, isStrikeActive: true, affectedLines: [], headline: "Paro", lastUpdate: "2026-12-03T10:00:00.000Z" }
+          : null
+      );
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(bankNews().status.isStrikeActive).toBe(true);
+    });
+
+    it("still reports the strike when another article can be verified", async () => {
+      serve("Paro de bancos hoy", "Paro nacional de bancos hoy en todo el país");
+      mocks.fetchArticle.mockImplementation(async (url: string) =>
+        url.endsWith("/0") ? UNREADABLE : { text: "", publishedAt: BANK_STRIKE.publishedAt }
+      );
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(bankNews().status).toMatchObject({
+        isStrikeActive: true,
+        headline: "Paro nacional de bancos hoy en todo el país",
+      });
+    });
   });
 
   it("reports the school levels an education strike affects, across articles", async () => {
@@ -308,7 +374,7 @@ describe("GET /api/scraper", () => {
   describe("push notices", () => {
     const newsOf = (id: string) => mocks.notify.mock.calls[0][0].find((n: { status: { id: string } }) => n.status.id === id);
     const serve = (title: string) => {
-      serveBankStrike(null);
+      serveBankStrike(BANK_STRIKE.publishedAt);
       mocks.fetchLinks.mockImplementation(async (query: string) =>
         query === "paro bancario hoy argentina"
           ? { links: [{ ...BANK_STRIKE, title }], rawElementsFound: 1, headlinesRejected: [] }
@@ -317,7 +383,7 @@ describe("GET /api/scraper", () => {
     };
 
     it("hands over the statuses it stored, without the sectors that failed", async () => {
-      serveBankStrike(null);
+      serveBankStrike(BANK_STRIKE.publishedAt);
       mocks.updateStatus.mockImplementation(async (id: string) => {
         if (id === "tren") throw new Error("redis down");
       });
@@ -332,7 +398,7 @@ describe("GET /api/scraper", () => {
     });
 
     const serveAll = (...articles: { title: string; publishedAt: string | null }[]) => {
-      serveBankStrike(null);
+      serveBankStrike(BANK_STRIKE.publishedAt);
       mocks.fetchLinks.mockImplementation(async (query: string) =>
         query === "paro bancario hoy argentina"
           ? {
