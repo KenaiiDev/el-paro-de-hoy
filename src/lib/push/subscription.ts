@@ -1,3 +1,4 @@
+import { ECDH } from "node:crypto";
 import type { SectorId } from "@/types/strike";
 import { SECTORS } from "@/lib/sectors";
 
@@ -43,6 +44,17 @@ export function isPushEndpoint(value: unknown): value is string {
 const P256DH = /^[\w-]{87}=?$/;
 const AUTH = /^[\w-]{22}(?:==)?$/;
 
+/** Encrypting for a key that is not on the curve fails on every send. */
+function isPublicKey(value: string): boolean {
+  if (!P256DH.test(value)) return false;
+  try {
+    ECDH.convertKey(value, "prime256v1", "base64url");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /** `{ subscription, sectors }` as the browser sends it, or null if anything is off. */
@@ -52,7 +64,7 @@ export function parseSubscriber(body: unknown): Subscriber | null {
   const { p256dh, auth } = keys as Record<string, unknown>;
 
   if (!isPushEndpoint(endpoint)) return null;
-  if (typeof p256dh !== "string" || !P256DH.test(p256dh)) return null;
+  if (typeof p256dh !== "string" || !isPublicKey(p256dh)) return null;
   if (typeof auth !== "string" || !AUTH.test(auth)) return null;
 
   if (!Array.isArray(body.sectors) || body.sectors.length === 0) return null;

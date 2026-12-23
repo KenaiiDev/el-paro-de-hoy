@@ -53,10 +53,22 @@ async function send(method: "PUT" | "DELETE", body: unknown): Promise<void> {
   if (!response.ok) throw new Error(`${method} ${API}: ${response.status}`);
 }
 
+/** A subscription made with another key can no longer receive anything from this site. */
+function usesKey(subscription: PushSubscription, publicKey: string): boolean {
+  const key = subscription.options.applicationServerKey;
+  if (!key) return false;
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(key)));
+  return encoded.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") === publicKey.replace(/=+$/, "");
+}
+
 async function subscribe(publicKey: string, sectors: SectorId[]): Promise<void> {
   await navigator.serviceWorker.register("/sw.js");
   const { pushManager } = await navigator.serviceWorker.ready;
-  const existing = await pushManager.getSubscription();
+  let existing = await pushManager.getSubscription();
+  if (existing && !usesKey(existing, publicKey)) {
+    await existing.unsubscribe();
+    existing = null;
+  }
   const subscription =
     existing ?? (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }));
   try {
@@ -85,15 +97,20 @@ export function NotificationSignup({ publicKey, sectors }: NotificationSignupPro
       const detected = detectSupport();
       const subscription = detected === "ready" ? await currentSubscription().catch(() => null) : null;
       if (cancelled) return;
+      const remembered = rememberedSectors();
+      const active = subscription !== null && usesKey(subscription, publicKey) && remembered.length > 0;
       setSupport(detected);
-      setSubscribed(subscription !== null);
-      if (subscription) setChosen(new Set(rememberedSectors()));
+      setSubscribed(active);
+      if (!active) return;
+      setChosen(new Set(remembered));
+      // The server may have dropped it: saying it again keeps "activados" true.
+      await send("PUT", { subscription, sectors: remembered }).catch((error) => console.error("[push]", error));
     }
     void check();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [publicKey]);
 
   if (support === "checking" || support === "unsupported") return null;
 
@@ -135,8 +152,9 @@ export function NotificationSignup({ publicKey, sectors }: NotificationSignupPro
     run(async () => {
       const subscription = await currentSubscription();
       if (subscription) {
-        await send("DELETE", { endpoint: subscription.endpoint });
         await subscription.unsubscribe();
+        // If this fails, the push service reports the subscription as gone and the server deletes it.
+        await send("DELETE", { endpoint: subscription.endpoint }).catch((error) => console.error("[push]", error));
       }
       rememberSectors([]);
       setSubscribed(false);

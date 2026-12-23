@@ -26,7 +26,9 @@ export async function PUT(request: Request) {
   if (!subscriber) return fail(400, "Invalid subscription");
 
   try {
-    if (!(await PushService.subscribe(subscriber))) return fail(503, "No room for new subscriptions");
+    const outcome = await PushService.subscribe(subscriber, request.headers.get("x-real-ip") ?? "unknown");
+    if (outcome === "limited") return fail(429, "Too many subscriptions from this address");
+    if (outcome === "full") return fail(503, "No room for new subscriptions");
   } catch (error) {
     console.error("[push] Could not save a subscription:", error);
     return fail(503, "Could not save the subscription");

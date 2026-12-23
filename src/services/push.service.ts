@@ -9,11 +9,17 @@ import { redis } from "@/lib/redis";
 const SUBSCRIBERS_KEY = "push:v1:subscribers";
 const LOG_KEY = "push:v1:log";
 const LOCK_KEY = "push:v1:lock";
+const RATE_KEY = "push:v1:rate";
 
 /** As long as a scraper run can last. */
 const LOCK_SECONDS = 60;
 /** What one run can notify comfortably before the function times out. */
 const MAX_SUBSCRIBERS = 5000;
+/** New subscriptions one address can add per hour. Phones share addresses, so it is not a tight limit. */
+const MAX_NEW_PER_ADDRESS = 30;
+const RATE_WINDOW_SECONDS = 60 * 60;
+/** Sending stops here: the function has 60 s and reading the news takes about 20. */
+const SEND_BUDGET_MS = 25_000;
 const SEND_CONCURRENCY = 25;
 const SEND_TIMEOUT_MS = 5000;
 /** A phone that was off for longer than this gets no stale notice. */
@@ -39,7 +45,7 @@ function vapidFromEnv(): VapidDetails | null {
   return { subject: process.env.VAPID_SUBJECT || "https://el-paro-de-hoy.vercel.app", publicKey, privateKey };
 }
 
-const fieldOf = (endpoint: string) => createHash("sha256").update(endpoint).digest("hex");
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 /** Records what is new since the last notices. It is saved before sending: a crash may lose a notice, never repeat it. */
 async function takePendingNotices(news: SectorNews[], now: Date): Promise<Notice[]> {
@@ -57,10 +63,12 @@ async function takePendingNotices(news: SectorNews[], now: Date): Promise<Notice
 async function deliver(notices: Notice[], vapidDetails: VapidDetails, now: Date): Promise<void> {
   const subscribers = Object.entries((await redis.hgetall<Record<string, Subscriber>>(SUBSCRIBERS_KEY)) ?? {});
   const gone: string[] = [];
+  const deadline = Date.now() + SEND_BUDGET_MS;
 
   const settled = await mapSettled(subscribers, SEND_CONCURRENCY, async ([field, { endpoint, keys, sectors }]) => {
     const relevant = notices.filter((n) => sectors.includes(n.sector));
     if (relevant.length === 0) return;
+    if (Date.now() > deadline) throw new Error("out of time");
     try {
       await sendNotification({ endpoint, keys }, JSON.stringify(composeMessage(relevant, now)), {
         vapidDetails,
@@ -91,19 +99,24 @@ export const PushService = {
     return vapidFromEnv()?.publicKey ?? null;
   },
 
-  /** Saves or updates a subscriber. False when there is no room for a new one. */
-  async subscribe(subscriber: Subscriber): Promise<boolean> {
-    const field = fieldOf(subscriber.endpoint);
-    if (!(await redis.hexists(SUBSCRIBERS_KEY, field)) && (await redis.hlen(SUBSCRIBERS_KEY)) >= MAX_SUBSCRIBERS) {
-      console.error("[push] The subscriber limit was reached");
-      return false;
+  /** Saves or updates a subscriber. The limits only apply to new ones. */
+  async subscribe(subscriber: Subscriber, address: string): Promise<"saved" | "limited" | "full"> {
+    const field = hash(subscriber.endpoint);
+    if (!(await redis.hexists(SUBSCRIBERS_KEY, field))) {
+      const rateKey = `${RATE_KEY}:${hash(address)}`;
+      await redis.set(rateKey, 0, { nx: true, ex: RATE_WINDOW_SECONDS });
+      if ((await redis.incr(rateKey)) > MAX_NEW_PER_ADDRESS) return "limited";
+      if ((await redis.hlen(SUBSCRIBERS_KEY)) >= MAX_SUBSCRIBERS) {
+        console.error("[push] The subscriber limit was reached");
+        return "full";
+      }
     }
     await redis.hset(SUBSCRIBERS_KEY, { [field]: subscriber });
-    return true;
+    return "saved";
   },
 
   async unsubscribe(endpoint: string): Promise<void> {
-    await redis.hdel(SUBSCRIBERS_KEY, fieldOf(endpoint));
+    await redis.hdel(SUBSCRIBERS_KEY, hash(endpoint));
   },
 
   /** Tells subscribers what changed. Never throws: notices must not break a scraper run. */

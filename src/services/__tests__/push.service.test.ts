@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PushService, type SectorNews } from "@/services/push.service";
 
 const mocks = vi.hoisted(() => ({
-  redis: { hgetall: vi.fn(), hset: vi.fn(), hdel: vi.fn(), hexists: vi.fn(), hlen: vi.fn(), set: vi.fn() },
+  redis: { hgetall: vi.fn(), hset: vi.fn(), hdel: vi.fn(), hexists: vi.fn(), hlen: vi.fn(), set: vi.fn(), incr: vi.fn() },
   sendNotification: vi.fn(),
 }));
 
@@ -114,11 +114,34 @@ describe("PushService", () => {
     const sub = { ...subscriber("a", []), sectors: ["subte" as const] };
     mocks.redis.hlen.mockResolvedValue(5000);
     mocks.redis.hexists.mockResolvedValue(0);
-    expect(await PushService.subscribe(sub)).toBe(false);
+    expect(await PushService.subscribe(sub, "ip")).toBe("full");
     expect(mocks.redis.hset).not.toHaveBeenCalled();
 
     mocks.redis.hexists.mockResolvedValue(1);
-    expect(await PushService.subscribe(sub)).toBe(true);
+    expect(await PushService.subscribe(sub, "ip")).toBe("saved");
     expect(mocks.redis.hset).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits how many new subscriptions an address can add, not its updates", async () => {
+    const sub = { ...subscriber("a", []), sectors: ["subte" as const] };
+    mocks.redis.hlen.mockResolvedValue(0);
+    mocks.redis.hexists.mockResolvedValue(0);
+    mocks.redis.incr.mockResolvedValueOnce(30).mockResolvedValue(31);
+    expect(await PushService.subscribe(sub, "ip")).toBe("saved");
+    expect(await PushService.subscribe(sub, "ip")).toBe("limited");
+    mocks.redis.hexists.mockResolvedValue(1);
+    expect(await PushService.subscribe(sub, "ip")).toBe("saved");
+  });
+
+  it("stops sending before the function runs out of time", async () => {
+    store(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`s${i}`, subscriber(`s${i}`, ["subte"])])));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    mocks.sendNotification.mockImplementation(async () => vi.setSystemTime(Date.now() + 30_000));
+
+    await PushService.notify([strike("subte")], NOW);
+    vi.useRealTimers();
+
+    expect(mocks.sendNotification.mock.calls.length).toBeLessThan(40);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("out of time"));
   });
 });

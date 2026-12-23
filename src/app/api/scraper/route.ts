@@ -114,6 +114,14 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     let { verdict, reason } = classification;
     let linesFound = 0;
 
+    // Articles come newest first, so this one was written before the strike was lifted.
+    const isOlderThanLift =
+      lift?.publishedAt && article.publishedAt && new Date(article.publishedAt) < new Date(lift.publishedAt);
+    if (isOlderThanLift && (verdict === "active" || verdict === "announced" || verdict === "possible")) {
+      verdict = "past";
+      reason = "nota anterior a la que levanta el paro";
+    }
+
     let page: FetchedArticle | undefined;
     const loadPage = async () => (page ??= await fetchPage(article));
 
@@ -149,8 +157,8 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       announced = { date: announcedFor, headline: article.title, url: article.url };
     }
 
-    // Subscribers rely on this one to travel, so a loose "transporte" is not enough here either.
-    if (verdict === "lifted" && strength === "strong") {
+    // Undated, it could be about any earlier strike.
+    if (classification.confirmsLift && article.publishedAt) {
       lift ??= { headline: article.title, publishedAt: article.publishedAt };
     }
 

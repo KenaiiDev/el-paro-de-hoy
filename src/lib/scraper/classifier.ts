@@ -30,6 +30,8 @@ export interface Classification {
   timing?: Timing;
   /** For an announced strike, the day it happens (`YYYY-MM-DD`) when the headline names it. */
   announcedFor?: string;
+  /** The sector's own sentence says its strike was lifted: sure enough to tell subscribers. */
+  confirmsLift?: true;
   /** Explicación legible del veredicto, útil para depurar. */
   reason: string;
 }
@@ -87,6 +89,17 @@ const LIFTED_PATTERNS = [
   /(?<!pese a (?:la )?)(?<!a pesar de (?:la )?)conciliacion obligatoria/u,
   /no (?:habra|hay|hubo) paro/u,
   /sin paro/u,
+];
+
+/** A conciliation can be requested, rejected or ignored, and "sin paro" says little: neither proves a lift. */
+const VAGUE_LIFT = /conciliacion obligatoria|sin paro/gu;
+
+/** The strike goes on, whatever else the headline says was lifted or ordered. */
+const STILL_ON_PATTERNS = [
+  /(?<![\p{L}])(?:sigue|siguen|continua|continuan|se mantiene|mantienen)(?![\p{L}])/u,
+  /ratific\p{L}+ (?:el |la )?(?:paro|medida|huelga)/u,
+  /rechaz\p{L}+ (?:la )?conciliacion/u,
+  /(?<![\p{L}])no (?:se )?(?:levant|suspend|posterg|desactiv|descart)/u,
 ];
 
 const NOT_AFFECTED_PATTERNS = [
@@ -243,8 +256,15 @@ export function classifyHeadline(
   const relevant = strongMatches.length > 0 ? strongMatches : withSignal;
   const strength: MatchStrength = strongMatches.length > 0 ? "strong" : "weak";
 
-  if (LIFTED_PATTERNS.some((p) => p.test(text))) {
-    return { verdict: "lifted", strength, reason: "paro levantado/suspendido" };
+  const goesOn = relevant.some((c) => STILL_ON_PATTERNS.some((p) => p.test(c.segment)));
+  if (!goesOn && LIFTED_PATTERNS.some((p) => p.test(text))) {
+    // A province lifting its part does not end a national strike.
+    if (isOutsideAmba(text)) return { verdict: "irrelevant", reason: "paro levantado en otra jurisdicción" };
+    const confirmed =
+      strength === "strong" &&
+      questionSpans(headline).length === 0 &&
+      relevant.some((c) => LIFTED_PATTERNS.some((p) => p.test(c.segment.replace(VAGUE_LIFT, ""))));
+    return { verdict: "lifted", strength, ...(confirmed && { confirmsLift: true }), reason: "paro levantado/suspendido" };
   }
 
   const direct = relevant.some((c) => isDirectStrikeOf(c.segment, [...c.strong, ...c.weak]));

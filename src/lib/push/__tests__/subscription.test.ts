@@ -1,11 +1,13 @@
+import { createECDH } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { isPushEndpoint, parseSubscriber } from "@/lib/push/subscription";
 
+const P256DH = createECDH("prime256v1").generateKeys("base64url");
 const VALID = {
   subscription: {
     endpoint: "https://fcm.googleapis.com/fcm/send/abc",
     expirationTime: null,
-    keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) },
+    keys: { p256dh: P256DH, auth: "a".repeat(22) },
   },
   sectors: ["subte", "banking"],
 };
@@ -51,6 +53,7 @@ describe("parseSubscriber", () => {
     ["an unknown sector", { ...VALID, sectors: ["subte", "taxis"] }],
     ["another host", withSubscription({ endpoint: "https://example.com/hook" })],
     ["no keys", withSubscription({ keys: undefined })],
+    ["a key that is not on the curve", withSubscription({ keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) } })],
     ["a short key", withSubscription({ keys: { p256dh: "abc", auth: "a".repeat(22) } })],
   ])("rejects %s", (_, body) => {
     expect(parseSubscriber(body)).toBeNull();
