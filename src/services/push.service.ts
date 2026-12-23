@@ -42,7 +42,7 @@ function vapidFromEnv(): VapidDetails | null {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   if (!publicKey || !privateKey) return null;
-  return { subject: process.env.VAPID_SUBJECT || "https://el-paro-de-hoy.vercel.app", publicKey, privateKey };
+  return { subject: process.env.VAPID_SUBJECT || "https://hayparo.com.ar", publicKey, privateKey };
 }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
