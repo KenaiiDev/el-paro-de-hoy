@@ -36,7 +36,7 @@ const NOT_A_LINE_SUFFIX = new RegExp(
   "i"
 );
 
-function removeRelatedSections(content: string): string {
+export function removeRelatedSections(content: string): string {
   return RELATED_SECTION_PATTERNS.reduce((acc, pattern) => acc.replace(pattern, ""), content);
 }
 

@@ -1,7 +1,7 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
 import type { TodaySummary } from "@/lib/status-summary";
-import { affectedText, strikeTitle } from "@/lib/strike-copy";
+import { affectedText, hoursText, scheduleText, strikeTitle } from "@/lib/strike-copy";
 import { Halftone } from "./Halftone";
 
 interface AnswerBandProps {
@@ -55,17 +55,20 @@ export function AnswerBand({ summary: { kind, title, caveat }, general, onStrike
               <h1 className={`${HEADLINE} ${size}`}>
                 <Halftone>{title}</Halftone>
               </h1>
+              {general.hours && <p className="mt-2 text-xl font-bold sm:text-2xl">{hoursText(general.hours)}</p>}
               {caveat && <p className="mt-2 text-xl font-bold sm:text-2xl">{caveat}</p>}
               <Source headline={general.headline} url={general.sourceUrl} />
             </div>
           )}
           {onStrike.map(({ sector, status }) => {
-            const affected = affectedText(sector, status);
+            // The schedule already names the lines.
+            const affected = (status.hours && scheduleText(status.hours)) ?? affectedText(sector, status);
             return (
               <div key={sector.id} className="py-4 first:pt-0 last:pb-0">
                 <h1 className={`${HEADLINE} ${size}`}>
                   <Halftone>{strikeTitle(sector.id)}</Halftone>
                 </h1>
+                {status.hours && <p className="mt-2 text-xl font-bold sm:text-2xl">{hoursText(status.hours)}</p>}
                 {affected && <p className="mt-2 text-xl font-bold sm:text-2xl">{affected}</p>}
                 <Source headline={status.headline} url={status.sourceUrl} />
               </div>

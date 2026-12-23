@@ -19,6 +19,14 @@ const morningStrike = status({
 });
 
 describe("keepTodaysStrike", () => {
+  it("keeps the hours read earlier until an article gives other ones", () => {
+    const hours = { from: 600, to: 840 };
+    const previous: SectorStatus = { ...morningStrike, hours };
+    const run = { lifted: false, now: NOW };
+    expect(keepTodaysStrike(previous, status({ isStrikeActive: true }), run).hours).toEqual(hours);
+    expect(keepTodaysStrike(previous, status({ isStrikeActive: true, hours: { from: 600, to: 900 } }), run).hours?.to).toBe(900);
+  });
+
   it("keeps a strike detected earlier today when the run finds nothing", () => {
     const current = status({});
 

@@ -409,6 +409,21 @@ describe("GET /api/scraper", () => {
       expect(recordedSector("general").snapshot.status).toBe("active");
     });
 
+    it("stores the hours of each strike, read from the general coverage too", async () => {
+      const text =
+        "La CGT realiza un paro de cuatro horas (de 10 a 14). La medida de fuerza de los bancarios se extenderá entre las 13 y las 17. " +
+        "Las líneas D y H frenarán de 11 a 12; las líneas B y C, de 12 a 13; la línea E y el Premetro, de 13 a 14; y la línea A, de 14 a 15.";
+      mocks.fetchArticle.mockResolvedValue({ text, publishedAt: "2026-12-21T11:00:00.000Z" });
+
+      await run();
+
+      expect(mocks.updateGeneral).toHaveBeenCalledWith(expect.objectContaining({ hours: { from: 600, to: 840 } }));
+      expect(savedSector("subte").hours).toMatchObject({ from: 660, to: 900, staggered: true });
+      expect(savedSector("subte").hours.lines).toHaveLength(7);
+      expect(savedSector("banking").hours).toEqual({ from: 780, to: 1020 });
+      expect(savedSector("colectivo").hours).toBeUndefined();
+    });
+
     it("does not confirm buses or trains through an ambiguous headline", async () => {
       const ambiguous = { ...links[0], title: "Paro de transporte hoy: qué servicios funcionan" };
       mocks.fetchLinks.mockResolvedValue({ links: [ambiguous], rawElementsFound: 1, headlinesRejected: [] });

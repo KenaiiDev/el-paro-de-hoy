@@ -1,7 +1,7 @@
-import type { GeneralStrike, SectorStatus, StrikeScope } from "@/types/strike";
+import type { GeneralStrike, SectorStatus, StrikeHours, StrikeScope } from "@/types/strike";
 import { getSector } from "@/lib/sectors";
 import { isAnnounced } from "@/lib/status-summary";
-import { formatAnnouncedDate, strikeTitle } from "@/lib/strike-copy";
+import { formatAnnouncedDate, hoursText, strikeTitle } from "@/lib/strike-copy";
 import { BUENOS_AIRES_TZ, toBuenosAiresIsoDate } from "@/lib/time";
 
 export type NoticeKind = "active" | "announced" | "lifted";
@@ -13,6 +13,8 @@ export interface Notice {
   /** Day of the strike, `YYYY-MM-DD` in Buenos Aires. */
   date: string;
   headline: string;
+  /** Hours of today's strike, when they are known by the time it is notified. */
+  hours?: StrikeHours;
 }
 
 /** What subscribers of a sector were already told. */
@@ -55,7 +57,7 @@ export function planNotices(
 
   if (status.isStrikeActive) {
     if (log.activeOn !== today) {
-      notices.push({ kind: "active", sector, date: today, headline: status.headline ?? "" });
+      notices.push({ kind: "active", sector, date: today, headline: status.headline ?? "", ...(status.hours && { hours: status.hours }) });
       log.activeOn = today;
       log.noticedAt = now.toISOString();
     }
@@ -116,21 +118,32 @@ const GROUP_LABELS: Record<NoticeKind, string> = {
 
 /** One message for everything a subscriber has to know after a run. */
 export function composeMessage(notices: Notice[], now: Date): PushMessage {
-  if (notices.length === 1) return { title: singleTitle(notices[0], now), body: notices[0].headline };
+  if (notices.length === 1) return { title: singleTitle(notices[0], now), body: singleBody(notices[0]) };
 
   const today = toBuenosAiresIsoDate(now);
   // A general strike is not one more sector of the list: it gets its own line.
-  const general = notices.filter((n) => n.sector === "general").map((n) => singleTitle(n, now));
+  const general = notices.filter((n) => n.sector === "general").map((n) => `${singleTitle(n, now)}${hoursSuffix(n)}`);
   const lines = (["active", "announced", "lifted"] as const).flatMap((kind) => {
     const names = notices
       .flatMap((n) => {
         if (n.kind !== kind || n.sector === "general") return [];
         const { name } = getSector(n.sector);
-        return [n.date === today ? name : `${name} (${formatAnnouncedDate(n.date)})`];
+        return [n.date === today ? `${name}${hoursSuffix(n)}` : `${name} (${formatAnnouncedDate(n.date)})`];
       });
     return names.length > 0 ? [`${GROUP_LABELS[kind]}: ${listFormat.format(names)}`] : [];
   });
   return { title: "Novedades sobre paros", body: [...general, ...lines].join("\n") };
+}
+
+function singleBody({ hours, headline }: Notice): string {
+  return hours ? `${hoursText(hours)}. ${headline}` : headline;
+}
+
+/** " (de 11 a 15)": in a list there is no room for how the lines take turns. */
+function hoursSuffix({ hours }: Notice): string {
+  if (!hours) return "";
+  const text = hoursText({ from: hours.from, to: hours.to });
+  return ` (${text.charAt(0).toLowerCase()}${text.slice(1)})`;
 }
 
 function singleTitle({ kind, sector, date }: Notice, now: Date): string {

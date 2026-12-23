@@ -1,4 +1,4 @@
-import type { AnnouncedStrike } from "@/types/strike";
+import type { AnnouncedStrike, StrikeHours } from "@/types/strike";
 import { isTodayInBuenosAires, toBuenosAiresIsoDate } from "@/lib/time";
 
 /** What a sector's status and a general strike have in common. */
@@ -7,6 +7,7 @@ interface StrikeState {
   lastUpdate: string;
   announced?: AnnouncedStrike;
   affectedLines?: string[];
+  hours?: StrikeHours;
 }
 
 interface RunContext {
@@ -39,9 +40,12 @@ export function keepTodaysStrike<T extends StrikeState>(
 
   if (current.isStrikeActive) {
     // Items named earlier today still count: a later article may list fewer of them.
-    if (!current.affectedLines) return withAnnouncement(current);
+    // An article read earlier may have been the only one with the hours.
+    const hours = current.hours ?? previous.hours;
+    const withHours = hours ? { ...current, hours } : current;
+    if (!current.affectedLines) return withAnnouncement(withHours);
     const affectedLines = Array.from(new Set([...current.affectedLines, ...(previous.affectedLines ?? [])]));
-    return withAnnouncement({ ...current, affectedLines });
+    return withAnnouncement({ ...withHours, affectedLines });
   }
 
   return withAnnouncement({ ...previous, lastUpdate: current.lastUpdate });

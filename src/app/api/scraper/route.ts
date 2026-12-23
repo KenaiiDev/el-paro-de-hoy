@@ -14,9 +14,10 @@ import {
   ArticleLink,
   FetchedArticle,
 } from "@/lib/scraper/google-news";
-import { GENERAL_STRIKE_QUERIES, findGeneralStrike } from "@/lib/scraper/general-strike";
+import { agreeOnHours, extractStrikeHours } from "@/lib/scraper/strike-hours";
+import { type ArticlePage, GENERAL_STRIKE_QUERIES, findGeneralStrike } from "@/lib/scraper/general-strike";
 import { GeneralStrikeService } from "@/services/general-strike.service";
-import { AnnouncedStrike, GeneralStrike, SectorId, SectorStatus } from "@/types/strike";
+import { AnnouncedStrike, GeneralStrike, SectorId, SectorStatus, StrikeHours } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
@@ -30,6 +31,8 @@ export const maxDuration = 60;
 
 const MAX_ARTICLES_PER_SECTOR = 8;
 const SECTOR_CONCURRENCY = 3;
+/** Sectors without lines to gather stop here: enough articles to compare the strike hours. */
+const MAX_ACTIVE_PER_GENERIC_SECTOR = 3;
 
 interface QueryDebug {
   query: string;
@@ -53,7 +56,19 @@ interface SectorScrapeResult {
   lift?: LiftedArticle;
   queriesDebug: QueryDebug[];
   articlesDebug: ArticleDebug[];
+  /** The articles that put the sector on strike. */
+  pages: ArticlePage[];
   evaluated: EvaluatedArticle[];
+}
+
+/** The hours that most of `pages` give for a sector or for the general strike. */
+function hoursFrom(pages: ArticlePage[], scope: SectorConfig | "general"): StrikeHours | undefined {
+  return agreeOnHours(
+    pages.flatMap(({ outlet, text, publishedAt }) => {
+      const hours = extractStrikeHours(text, scope, new Date(), publishedAt);
+      return hours ? [{ outlet, hours }] : [];
+    })
+  );
 }
 
 async function collectLinks(queries: string[]): Promise<{
@@ -95,6 +110,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   const articlesDebug: ArticleDebug[] = [];
   const evaluated: EvaluatedArticle[] = [];
   const affectedLines = new Set<string>();
+  const pages: ArticlePage[] = [];
   let headline: string | undefined;
   let sourceUrl: string | undefined;
   let announced: AnnouncedStrike | undefined;
@@ -180,8 +196,8 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
         headline = article.title;
         sourceUrl = article.url;
       }
-      // Para sectores genéricos alcanza con una nota; en el resto seguimos juntando afectados.
-      if (!listsAffected) break;
+      pages.push({ outlet: article.domain ?? article.url, text: (await loadPage()).text, publishedAt: article.publishedAt });
+      if (!listsAffected && pages.length >= MAX_ACTIVE_PER_GENERIC_SECTOR) break;
     }
   }
 
@@ -198,6 +214,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
     ...(lift && { lift }),
     queriesDebug,
     articlesDebug,
+    pages,
     evaluated,
   };
 }
@@ -215,28 +232,31 @@ async function readPreviousStatus(id: SectorId): Promise<SectorStatus | null> {
 interface GeneralStrikeResult {
   status: GeneralStrike;
   lift?: LiftedArticle;
+  pages: ArticlePage[];
   evaluated: EvaluatedArticle[];
 }
 
 async function scrapeGeneralStrike(previous: GeneralStrike | null): Promise<GeneralStrikeResult> {
   const now = new Date();
   const { links } = await collectLinks(GENERAL_STRIKE_QUERIES);
-  const { active, announced, lift, evaluated } = await findGeneralStrike(newestFirst(links), {
+  const { active, announced, lift, pages, evaluated } = await findGeneralStrike(newestFirst(links), {
     load: fetchArticle,
     now,
     lastActiveOn: previous?.lastActiveOn,
   });
 
+  const hours = hoursFrom(pages, "general");
   const found: GeneralStrike = {
     id: "general",
     isStrikeActive: active !== undefined,
     ...(active && { headline: active.headline, sourceUrl: active.url }),
+    ...(hours && { hours }),
     lastUpdate: now.toISOString(),
     ...(announced && { announced }),
   };
   const status = keepTodaysStrike(previous, found, { lifted: lift !== undefined, now });
   const lastActiveOn = status.isStrikeActive ? toBuenosAiresIsoDate(now) : previous?.lastActiveOn;
-  return { status: { ...status, ...(lastActiveOn && { lastActiveOn }) }, ...(lift && { lift }), evaluated };
+  return { status: { ...status, ...(lastActiveOn && { lastActiveOn }) }, ...(lift && { lift }), pages, evaluated };
 }
 
 type AuthResult = { ok: true } | { ok: false; status: number; error: string };
@@ -272,6 +292,7 @@ export async function GET(request: NextRequest) {
   const history = await createRunRecorder(historyStoreFromEnv());
 
   // Runs next to the sectors and fails on its own: neither stops the other.
+  // A sector on strike waits for it, to read its hours from these pages too.
   const generalRun = (async (): Promise<GeneralStrikeResult> => {
     // Without the previous state a strike found earlier today would be lost, so a failed read ends this part.
     const result = await scrapeGeneralStrike(await GeneralStrikeService.get());
@@ -288,6 +309,12 @@ export async function GET(request: NextRequest) {
 
   const settled = await mapSettled(SECTORS, SECTOR_CONCURRENCY, async (sector) => {
     const result = await scrapeSector(sector);
+    if (result.status.isStrikeActive) {
+      const general = await generalRun;
+      const shared = "result" in general ? general.result.pages : [];
+      const hours = hoursFrom([...result.pages, ...shared], sector);
+      if (hours) result.status.hours = hours;
+    }
     // History keeps what was detected even if the Redis update fails.
     try {
       const previous = await readPreviousStatus(sector.id);
