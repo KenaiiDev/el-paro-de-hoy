@@ -10,12 +10,12 @@ Porque nadie quiere enterarse de sorpresas al salir de casa.
 
 La app busca en Google News, varias veces por día, noticias sobre paros en **10 sectores** del AMBA y de alcance nacional: Colectivos, Trenes, Subtes, Aeronáutico, Educación, Salud, Administración Pública, Bancarios, Recolección y Logística, y Justicia. Con eso arma una página con estilo de diario impreso que muestra:
 
-- **La respuesta, arriba de todo:** "Hoy: sí." con cada paro activo y el enlace a la nota de origen. Si no encuentra ninguno, dice "No encontramos paros hoy", sin afirmar que todo funcione con normalidad. Si todavía no hay datos del día, también lo dice.
+- **La respuesta, arriba de todo:** en una frase, qué sectores están de paro ("Sí, hay paro en Subtes y Bancarios"). Si no encuentra ninguno, dice "No encontramos paros hoy", sin afirmar que todo funcione con normalidad. Si todavía no hay datos del día, también lo dice.
 - **Qué está afectado:** las líneas en colectivos, trenes y subtes, o los niveles en educación (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
 - **Horarios:** cuándo es el paro ("De 11 a 15, escalonado") y, en subtes, el turno de cada línea. Si las notas no lo dicen o se contradicen, no se muestra. Pasada la hora de fin, si la dan al menos dos medios, dice "Terminó".
 - **Paro general:** un aviso propio, arriba de los sectores. No marca a ningún sector en paro: cada uno necesita una nota que lo confirme.
 - **Paros programados:** los anunciados para los próximos días, con su fecha y la nota.
-- **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Primero van los sectores con paro y después los que tienen uno anunciado.
+- **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Los que tienen paro muestran sus horarios, qué está afectado y el enlace a la nota de origen. Primero van los sectores con paro y después los que tienen uno anunciado.
 - **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, de los sectores que cada persona elige. Los paros generales se avisan a todos.
 - **Última actualización**, en forma relativa ("hace x tiempo").
 

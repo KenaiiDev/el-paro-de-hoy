@@ -1,7 +1,8 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
 import { isAnnounced, sectorState } from "@/lib/status-summary";
-import { affectedText, formatAnnouncedDate, endText, hoursText, scheduleText } from "@/lib/strike-copy";
+import { affectedText, endText, formatAnnouncedDate, hoursText, scheduleText } from "@/lib/strike-copy";
+import { Source } from "./Source";
 
 interface SectorListProps {
   /** Sectors in display order: strikes first, then announcements, then the rest. */
@@ -48,6 +49,9 @@ export function SectorList({ sectors, statusOf, now }: SectorListProps) {
                 </div>
               </div>
               {affected && <p className="mt-1 text-base">{affected}</p>}
+              {status?.isStrikeActive && (
+                <Source headline={status.headline} url={status.sourceUrl} className="mt-1 text-sm" />
+              )}
             </li>
           );
         })}
