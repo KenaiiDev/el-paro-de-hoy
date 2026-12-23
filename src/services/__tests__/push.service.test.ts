@@ -56,6 +56,19 @@ describe("PushService", () => {
     expect(sentTo("none")).toEqual([]);
   });
 
+  it("adds the hours when they are known", async () => {
+    const withHours = (news: StrikeNews, from: number, to: number): StrikeNews => ({
+      ...news,
+      status: { ...news.status, hours: { from: from * 60, to: to * 60, staggered: true } },
+    });
+    store({ a: subscriber("both", ["subte", "banking"]), b: subscriber("one", ["subte"]) });
+
+    await PushService.notify([withHours(strike("subte"), 11, 15), strike("banking")], NOW);
+
+    expect(sentTo("one")).toEqual([{ title: "Paro de subtes hoy", body: "De 11 a 15, escalonado. Paro subte" }]);
+    expect(sentTo("both")).toEqual([{ title: "Novedades sobre paros", body: "Paro hoy: Subtes (de 11 a 15) y Bancarios" }]);
+  });
+
   describe("general strike", () => {
     const general = (overrides: Partial<StrikeNews["status"]> = {}): StrikeNews =>
       ({

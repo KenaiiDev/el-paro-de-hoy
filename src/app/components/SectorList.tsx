@@ -1,7 +1,7 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
 import { isAnnounced, sectorState } from "@/lib/status-summary";
-import { affectedText, formatAnnouncedDate } from "@/lib/strike-copy";
+import { affectedText, formatAnnouncedDate, hoursText, scheduleText } from "@/lib/strike-copy";
 
 interface SectorListProps {
   /** Sectors in display order: strikes first, then announcements, then the rest. */
@@ -26,7 +26,8 @@ export function SectorList({ sectors, statusOf }: SectorListProps) {
       <ul className="grid sm:grid-cols-2 sm:gap-x-10">
         {sectors.map((sector) => {
           const status = statusOf(sector.id);
-          const affected = status?.isStrikeActive ? affectedText(sector, status) : undefined;
+          const hours = status?.isStrikeActive ? status.hours : undefined;
+          const affected = status?.isStrikeActive ? ((hours && scheduleText(hours)) ?? affectedText(sector, status)) : undefined;
           const announced = isAnnounced(status) ? status?.announced : undefined;
           return (
             <li key={sector.id} className="border-b border-ink/15 py-3">
@@ -39,6 +40,7 @@ export function SectorList({ sectors, statusOf }: SectorListProps) {
                   <p className="text-base font-bold uppercase tracking-wide">
                     <StatusLabel status={status} />
                   </p>
+                  {hours && <p className="text-sm">{hoursText(hours)}</p>}
                   {announced && <p className="text-sm first-letter:uppercase">{formatAnnouncedDate(announced.date)}</p>}
                 </div>
               </div>

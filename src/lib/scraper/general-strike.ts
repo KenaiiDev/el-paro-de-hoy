@@ -108,10 +108,19 @@ export function classifyGeneralStrike(
   return { verdict: "possible", timing, reason: "menciona un paro general sin confirmar que sea hoy" };
 }
 
+/** The text of an article already checked to be about today's strike. */
+export interface ArticlePage {
+  outlet: string;
+  text: string;
+  publishedAt: string | null;
+}
+
 export interface GeneralStrikeFindings {
   active?: { headline: string; url: string };
   announced?: AnnouncedStrike;
   lift?: LiftedArticle;
+  /** Pages about today's strike: they often give the hours of the sectors too. */
+  pages: ArticlePage[];
   /** The articles whose page was opened, for the history. */
   evaluated: EvaluatedArticle[];
 }
@@ -189,6 +198,13 @@ export async function findGeneralStrike(
     ...(isActive && { active: { headline: today[0].link.title, url: today[0].link.url } }),
     ...(date && announcement && { announced: { date, headline: announcement.title, url: announcement.url } }),
     ...(lifted?.publishedAt && { lift: { headline: lifted.title, publishedAt: lifted.publishedAt } }),
+    pages: isActive
+      ? current.flatMap(({ link, classification }, i) => {
+          const page = pages[i];
+          if (classification.verdict !== "active" || page.status !== "fulfilled") return [];
+          return [{ outlet: link.domain ?? link.url, text: page.value.text, publishedAt: link.publishedAt }];
+        })
+      : [],
     evaluated: current.map(({ link, classification }): EvaluatedArticle => {
       const isUnconfirmed =
         (classification.verdict === "active" && !isActive) ||

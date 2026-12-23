@@ -10,6 +10,22 @@ export type SectorId =
   | "logistics"
   | "justice";
 
+/** When one line stops, in minutes since midnight in Buenos Aires. */
+export interface LineHours {
+  line: string;
+  from: number;
+  to: number;
+}
+
+/** When a strike is, in minutes since midnight in Buenos Aires. A whole day goes from 0 to 1440. */
+export interface StrikeHours {
+  from: number;
+  to: number;
+  /** The lines take turns instead of stopping together. */
+  staggered?: true;
+  lines?: LineHours[];
+}
+
 /** What a notice or a history record is about: one sector, or a general strike, which is not a sector. */
 export type StrikeScope = SectorId | "general";
 
@@ -24,6 +40,7 @@ export interface GeneralStrike {
   sourceUrl?: string;
   lastUpdate: string;
   announced?: AnnouncedStrike;
+  hours?: StrikeHours;
   /** Last day (`YYYY-MM-DD`) it was active. */
   lastActiveOn?: string;
 }
@@ -36,6 +53,8 @@ export interface SectorStatus {
   /** Article behind `headline`, linked from the card as the strike's source. */
   sourceUrl?: string;
   lastUpdate: string;
+  /** Today's strike hours, when the articles agree on them. */
+  hours?: StrikeHours;
   /** The nearest strike announced for a later day, if any. */
   announced?: AnnouncedStrike;
 }
