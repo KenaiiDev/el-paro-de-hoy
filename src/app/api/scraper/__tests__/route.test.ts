@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
   finishRun: vi.fn(),
   fetchLinks: vi.fn(),
   fetchArticle: vi.fn(),
+  notify: vi.fn(),
 }));
+
+vi.mock("@/services/push.service", () => ({ PushService: { notify: mocks.notify } }));
 
 vi.mock("@/services/sector.service", () => ({
   SectorService: {
@@ -299,6 +302,87 @@ describe("GET /api/scraper", () => {
 
       expect(response.status).toBe(200);
       expect(savedStatus("banking")).toMatchObject({ isStrikeActive: false });
+    });
+  });
+
+  describe("push notices", () => {
+    const newsOf = (id: string) => mocks.notify.mock.calls[0][0].find((n: { status: { id: string } }) => n.status.id === id);
+    const serve = (title: string) => {
+      serveBankStrike(null);
+      mocks.fetchLinks.mockImplementation(async (query: string) =>
+        query === "paro bancario hoy argentina"
+          ? { links: [{ ...BANK_STRIKE, title }], rawElementsFound: 1, headlinesRejected: [] }
+          : NO_LINKS
+      );
+    };
+
+    it("hands over the statuses it stored, without the sectors that failed", async () => {
+      serveBankStrike(null);
+      mocks.updateStatus.mockImplementation(async (id: string) => {
+        if (id === "tren") throw new Error("redis down");
+      });
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(mocks.notify).toHaveBeenCalledTimes(1);
+      expect(newsOf("banking")).toMatchObject({ status: { isStrikeActive: true } });
+      expect(newsOf("banking").lift).toBeUndefined();
+      expect(newsOf("tren")).toBeUndefined();
+      mocks.updateStatus.mockReset();
+    });
+
+    const serveAll = (...articles: { title: string; publishedAt: string | null }[]) => {
+      serveBankStrike(null);
+      mocks.fetchLinks.mockImplementation(async (query: string) =>
+        query === "paro bancario hoy argentina"
+          ? {
+              links: articles.map((a, i) => ({ ...BANK_STRIKE, ...a, url: `https://example.com/${i}` })),
+              rawElementsFound: articles.length,
+              headlinesRejected: [],
+            }
+          : NO_LINKS
+      );
+    };
+    const LIFTED = { title: "La Bancaria levantó el paro", publishedAt: "2026-12-03T11:30:00.000Z" };
+
+    it.each([
+      { title: "Paro de bancos hoy", publishedAt: "2026-12-03T10:00:00.000Z" },
+      { title: "Paro de bancos el viernes 4 de diciembre", publishedAt: "2026-12-02T10:00:00.000Z" },
+    ])("believes the lifted article over an older one: $title", async (older) => {
+      serveAll(older, LIFTED);
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(newsOf("banking")).toMatchObject({ status: { isStrikeActive: false }, lift: { headline: LIFTED.title } });
+      expect(newsOf("banking").status.announced).toBeUndefined();
+      expect(recordedSector("banking").articles.map((a: { verdict: string }) => a.verdict)).toEqual(["lifted", "past"]);
+    });
+
+    it("believes a strike article newer than the lifted one", async () => {
+      serveAll({ title: "Paro de bancos hoy", publishedAt: "2026-12-03T11:50:00.000Z" }, LIFTED);
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(newsOf("banking")).toMatchObject({ status: { isStrikeActive: true } });
+    });
+
+    it("skips an undated lifted article in favor of a dated one", async () => {
+      serveAll({ ...LIFTED, title: "La Bancaria suspendió el paro", publishedAt: null }, LIFTED);
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(newsOf("banking").lift).toEqual({ headline: LIFTED.title, publishedAt: LIFTED.publishedAt });
+    });
+
+    it("hands over the article that says the strike was lifted", async () => {
+      serve("La Bancaria levantó el paro de hoy");
+
+      await GET(new NextRequest("http://localhost/api/scraper"));
+
+      expect(newsOf("banking").lift).toEqual({
+        headline: "La Bancaria levantó el paro de hoy",
+        publishedAt: BANK_STRIKE.publishedAt,
+      });
     });
   });
 });

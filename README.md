@@ -54,6 +54,9 @@ pnpm install
 # CRON_SECRET=...   # opcional en desarrollo, obligatorio en producción
 # SUPABASE_URL=...          # opcional: historial de corridas
 # SUPABASE_SECRET_KEY=...   # clave secreta (sb_secret_...) o service_role
+# VAPID_PUBLIC_KEY=...      # opcional: notificaciones
+# VAPID_PRIVATE_KEY=...
+# VAPID_SUBJECT=...         # opcional: URL o mailto: de contacto para los servicios de push
 
 # Iniciar el servidor de desarrollo
 pnpm dev
@@ -72,6 +75,18 @@ curl -H "Authorization: Bearer $CRON_SECRET" "http://localhost:3000/api/scraper?
 Agregar `?debug=1` incluye el detalle de las consultas y artículos analizados.
 
 En producción lo disparan tres schedules de Upstash QStash, en UTC: `*/20 8-12 * * *` (mañana, cada 20 min), `0,30 13-23 * * *` (día, cada 30 min) y `0 0,3,6 * * *` (noche, cada 3 h; no se superpone con los otros dos). Todos usan método `GET`, 1 reintento y el header `Upstash-Forward-Authorization: Bearer <CRON_SECRET>`. Para correrlo a mano está el workflow de GitHub Actions (`.github/workflows/scraper.yml`), que necesita los secrets `SCRAPER_URL` y `CRON_SECRET`. El mismo `CRON_SECRET` debe estar en Vercel, en QStash y en GitHub.
+
+### Notificaciones (Web Push)
+
+Cada persona elige de qué sectores quiere recibir avisos. Al final de cada corrida, el scraper avisa cuando un sector tiene un paro activo, cuando se anuncia uno con fecha y cuando una nota confirma que se levantó un paro ya avisado. Cada paro se avisa una vez por sector y fecha, y lo que encuentra una misma corrida llega en un solo mensaje. Entre las 0 y las 5 (hora de Buenos Aires) no se envía nada: sale con la primera corrida posterior.
+
+Las suscripciones y el registro de lo ya avisado se guardan en Redis (`push:v1:*`). Para activarlas hay que generar un par de claves y definir `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`; sin ellas el botón no aparece y no se envía nada. Si se cambian las claves, las suscripciones existentes dejan de funcionar.
+
+```bash
+pnpm web-push generate-vapid-keys
+```
+
+En iPhone y iPad sólo funcionan si la web se agregó a la pantalla de inicio (iOS 16.4 o posterior).
 
 ### Historial (Supabase)
 

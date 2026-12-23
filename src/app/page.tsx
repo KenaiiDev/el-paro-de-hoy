@@ -1,4 +1,5 @@
 import { SectorService } from "@/services/sector.service";
+import { PushService } from "@/services/push.service";
 import { SECTORS } from "@/lib/sectors";
 import { formatBuenosAiresDateline } from "@/lib/time";
 import { DynamicFavicon } from "./components/DynamicFavicon";
@@ -28,6 +29,7 @@ export default async function HomePage() {
         statuses={statuses}
         lastUpdate={lastUpdate}
         dateline={formatBuenosAiresDateline()}
+        pushPublicKey={PushService.publicKey()}
       />
 
       <footer className="border-t-[3px] border-double border-ink py-4 text-center text-sm">

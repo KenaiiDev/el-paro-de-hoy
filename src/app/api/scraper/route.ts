@@ -16,6 +16,8 @@ import { AnnouncedStrike, SectorId, SectorStatus } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
+import { PushService } from "@/services/push.service";
+import type { LiftedArticle } from "@/lib/push/notices";
 import { toBuenosAiresIsoDate } from "@/lib/time";
 import { keepTodaysStrike } from "@/lib/strike-day";
 
@@ -43,6 +45,8 @@ interface ArticleDebug {
 
 interface SectorScrapeResult {
   status: SectorStatus;
+  /** The newest article saying this sector's strike was lifted, if any. */
+  lift?: LiftedArticle;
   queriesDebug: QueryDebug[];
   articlesDebug: ArticleDebug[];
   evaluated: EvaluatedArticle[];
@@ -103,11 +107,20 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
   let headline: string | undefined;
   let sourceUrl: string | undefined;
   let announced: AnnouncedStrike | undefined;
+  let lift: LiftedArticle | undefined;
 
   for (const article of newestFirst(links).slice(0, MAX_ARTICLES_PER_SECTOR)) {
     const classification = classifyHeadline(article.title, sector, new Date(), article.publishedAt);
     let { verdict, reason } = classification;
     let linesFound = 0;
+
+    // Articles come newest first, so this one was written before the strike was lifted.
+    const isOlderThanLift =
+      lift?.publishedAt && article.publishedAt && new Date(article.publishedAt) < new Date(lift.publishedAt);
+    if (isOlderThanLift && (verdict === "active" || verdict === "announced" || verdict === "possible")) {
+      verdict = "past";
+      reason = "nota anterior a la que levanta el paro";
+    }
 
     let page: FetchedArticle | undefined;
     const loadPage = async () => (page ??= await fetchPage(article));
@@ -144,6 +157,11 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       announced = { date: announcedFor, headline: article.title, url: article.url };
     }
 
+    // Undated, it could be about any earlier strike.
+    if (classification.confirmsLift && article.publishedAt) {
+      lift ??= { headline: article.title, publishedAt: article.publishedAt };
+    }
+
     articlesDebug.push({ url: article.url, title: article.title, verdict, reason, linesFound });
     evaluated.push({
       url: article.url,
@@ -174,6 +192,7 @@ async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
       lastUpdate: new Date().toISOString(),
       ...(announced && { announced }),
     },
+    ...(lift && { lift }),
     queriesDebug,
     articlesDebug,
     evaluated,
@@ -267,6 +286,9 @@ export async function GET(request: NextRequest) {
   const outcome: RunOutcome =
     errors.length === 0 ? "ok" : results.length > 0 ? "partial" : "failed";
   await history.finish(outcome);
+
+  // Last, so that slow push services cannot delay what the page shows.
+  await PushService.notify(results.map(({ status, lift }) => ({ status, lift })));
 
   // 207: algunos sectores fallaron; 500: fallaron todos.
   const status = outcome === "ok" ? 200 : outcome === "partial" ? 207 : 500;
