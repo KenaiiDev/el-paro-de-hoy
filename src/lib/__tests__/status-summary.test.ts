@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SECTORS } from "@/lib/sectors";
-import type { SectorStatus } from "@/types/strike";
+import type { GeneralStrike, SectorStatus } from "@/types/strike";
 import { isAnnounced, orderSectors, sectorState, summarizeToday } from "../status-summary";
 
 function status(id: SectorStatus["id"], isStrikeActive: boolean): SectorStatus {
@@ -95,6 +95,40 @@ describe("summarizeToday with announcements", () => {
   it("uses the plural for several announcements", () => {
     const statuses = [announcedFor("tren", "2026-12-23"), announcedFor("banking", "2026-12-24")];
     expect(summarizeToday(SECTORS, statuses).note).toBe("2 paros anunciados para los próximos días");
+  });
+});
+
+describe("summarizeToday with a general strike", () => {
+  const general = (overrides: Partial<GeneralStrike> = {}): GeneralStrike => ({
+    id: "general",
+    isStrikeActive: true,
+    lastUpdate: "2026-12-21T13:00:00.000Z",
+    ...overrides,
+  });
+
+  it("names only the sectors confirmed on their own", () => {
+    const statuses = [status("subte", true), status("tren", false), status("colectivo", false)];
+    expect(summarizeToday(SECTORS, statuses, general())).toEqual({
+      kind: "strike",
+      title: "Hoy hay paro general",
+      caveat: "Sectores confirmados: Subtes.",
+    });
+  });
+
+  it("says so when no sector is confirmed yet", () => {
+    expect(summarizeToday(SECTORS, [status("tren", false)], general())).toEqual({
+      kind: "strike",
+      title: "Hoy hay paro general",
+      caveat: "Todavía no confirmamos qué servicios afecta.",
+    });
+  });
+
+  it("counts one announced for a later day without calling it today's", () => {
+    const announced = { date: "2026-12-29", headline: "Paro general", url: "https://example.com" };
+    expect(summarizeToday(SECTORS, [status("tren", false)], general({ isStrikeActive: false, announced }))).toMatchObject({
+      kind: "clear",
+      note: "1 paro anunciado para los próximos días",
+    });
   });
 });
 

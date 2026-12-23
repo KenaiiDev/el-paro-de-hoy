@@ -12,9 +12,10 @@ La app busca en Google News, varias veces por día, noticias sobre paros en **10
 
 - **La respuesta, arriba de todo:** "Hoy: sí." con cada paro activo y el enlace a la nota de origen. Si no encuentra ninguno, dice "No encontramos paros hoy", sin afirmar que todo funcione con normalidad. Si todavía no hay datos del día, también lo dice.
 - **Qué está afectado:** las líneas en colectivos, trenes y subtes, o los niveles en educación (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
+- **Paro general:** un aviso propio, arriba de los sectores. No marca a ningún sector en paro: cada uno necesita una nota que lo confirme.
 - **Paros programados:** los anunciados para los próximos días, con su fecha y la nota.
 - **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Primero van los sectores con paro y después los que tienen uno anunciado.
-- **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, sólo de los sectores que cada persona elige.
+- **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, de los sectores que cada persona elige. Los paros generales se avisan a todos.
 - **Última actualización**, en forma relativa ("hace x tiempo").
 
 El favicon es rojo si hay paro en algún sector y verde si no. Al compartir el enlace, la imagen de vista previa dice si hoy hay paro.
@@ -84,7 +85,7 @@ En producción lo disparan tres schedules de Upstash QStash, en UTC: `*/20 8-12 
 
 ### Notificaciones (Web Push)
 
-Cada persona elige de qué sectores quiere recibir avisos. Al final de cada corrida, el scraper avisa cuando un sector tiene un paro activo, cuando se anuncia uno con fecha y cuando una nota confirma que se levantó un paro ya avisado. Cada paro se avisa una vez por sector y fecha, y lo que encuentra una misma corrida llega en un solo mensaje. Entre las 0 y las 5 (hora de Buenos Aires) no se envía nada: sale con la primera corrida posterior.
+Cada persona elige de qué sectores quiere recibir avisos. Al final de cada corrida, el scraper avisa cuando un sector tiene un paro activo, cuando se anuncia uno con fecha y cuando una nota confirma que se levantó un paro ya avisado. Los avisos de un paro general llegan a todas las suscripciones, sin importar los sectores elegidos. Cada paro se avisa una vez por sector y fecha, y lo que encuentra una misma corrida llega en un solo mensaje. Entre las 0 y las 5 (hora de Buenos Aires) no se envía nada: sale con la primera corrida posterior.
 
 Las suscripciones y el registro de lo ya avisado se guardan en Redis (`push:v1:*`). Para activarlas hay que generar un par de claves y definir `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`; sin ellas el botón no aparece y no se envía nada. Si se cambian las claves, las suscripciones existentes dejan de funcionar.
 
@@ -98,7 +99,7 @@ En iPhone y iPad sólo funcionan si la web se agregó a la pantalla de inicio (i
 
 ### Historial (Supabase)
 
-Si `SUPABASE_URL` y `SUPABASE_SECRET_KEY` están definidas, cada corrida guarda en Postgres las notas evaluadas con su veredicto y el estado de cada sector (`normal`, `possible`, `announced`, `active`, `lifted`). Sin esas variables el historial se omite. Si Supabase falla, el scraper sigue funcionando y la home se sigue sirviendo desde Redis.
+Si `SUPABASE_URL` y `SUPABASE_SECRET_KEY` están definidas, cada corrida guarda en Postgres las notas evaluadas con su veredicto y el estado de cada sector (`normal`, `possible`, `announced`, `active`, `lifted`). El paro general se guarda igual, con el id `general`. Sin esas variables el historial se omite. Si Supabase falla, el scraper sigue funcionando y la home se sigue sirviendo desde Redis.
 
 El historial se conserva 90 días: un job diario de `pg_cron` (`prune-scrape-history`) borra las corridas más viejas con sus notas y estados.
 
@@ -140,6 +141,8 @@ El extractor de líneas reconoce distintos formatos de mención en el texto:
 Ignora horarios y fechas ("entre las 10 y 14 horas") y las secciones de notas relacionadas de los portales.
 
 En Educación, el mismo mecanismo detecta los niveles afectados en el titular y el cuerpo de la nota: "nivel inicial" o "jardines", "primaria", "secundaria", y "universidad", "universitario", "CONADU" o "UBA". "Las primarias" (elecciones) y "efectos secundarios" no cuentan. Si la nota no menciona ningún nivel, el paro se muestra sin detalle.
+
+El paro general se detecta aparte de los sectores (`src/lib/scraper/general-strike.ts`): hacen falta notas de dos medios distintos que digan que es hoy, o que nombren el mismo día si es para más adelante, y que al menos una nombre a la CGT. Los titulares del paro de la CGT del 21/12/2026 están en `general-strike.fixtures.ts`.
 
 El clasificador se prueba con un conjunto de titulares etiquetados en `src/lib/scraper/__tests__/headlines.fixtures.ts`. Al correr `pnpm test` se informan la precisión y el recall sobre ese conjunto. Para agregar un caso nuevo (por ejemplo, un falso positivo detectado en producción), sumá el titular con el veredicto esperado por sector.
 

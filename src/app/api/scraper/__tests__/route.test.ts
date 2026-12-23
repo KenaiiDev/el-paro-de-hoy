@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/scraper/route";
 import { SECTORS } from "@/lib/sectors";
+import { CGT_STRIKE_HEADLINES, CGT_STRIKE_NOW } from "@/lib/scraper/__tests__/general-strike.fixtures";
 
 const mocks = vi.hoisted(() => ({
   updateStatus: vi.fn(),
@@ -11,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   fetchLinks: vi.fn(),
   fetchArticle: vi.fn(),
   notify: vi.fn(),
+  getGeneral: vi.fn(),
+  updateGeneral: vi.fn(),
 }));
 
 vi.mock("@/services/push.service", () => ({ PushService: { notify: mocks.notify } }));
@@ -21,6 +24,10 @@ vi.mock("@/services/sector.service", () => ({
     getStatus: mocks.getStatus,
     invalidateCache: vi.fn(),
   },
+}));
+
+vi.mock("@/services/general-strike.service", () => ({
+  GeneralStrikeService: { get: mocks.getGeneral, update: mocks.updateGeneral },
 }));
 
 vi.mock("@/services/history.service", () => ({
@@ -68,6 +75,7 @@ describe("GET /api/scraper", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.fetchLinks.mockResolvedValue(NO_LINKS);
     mocks.getStatus.mockResolvedValue(null);
+    mocks.getGeneral.mockResolvedValue(null);
     // By default every page confirms it was published today.
     mocks.fetchArticle.mockImplementation(async () => ({ text: "", publishedAt: new Date().toISOString() }));
   });
@@ -87,7 +95,7 @@ describe("GET /api/scraper", () => {
 
     const recorded = mocks.recordSector.mock.calls.map(([, record]) => record.sectorId);
     expect(recorded).toContain("tren");
-    expect(recorded).toHaveLength(SECTORS.length);
+    expect(recorded).toHaveLength(SECTORS.length + 1); // and the general strike
     expect(response.status).toBe(207);
     expect((await response.json()).errors).toEqual([{ id: "tren", error: "redis down" }]);
     expect(mocks.finishRun).toHaveBeenCalledWith("run-1", "partial");
@@ -368,6 +376,72 @@ describe("GET /api/scraper", () => {
 
       expect(response.status).toBe(200);
       expect(savedStatus("banking")).toMatchObject({ isStrikeActive: false });
+    });
+  });
+
+  describe("on the general strike of 21/12/2026", () => {
+    const savedSector = (id: string) => mocks.updateStatus.mock.calls.find(([sectorId]) => sectorId === id)?.[1];
+    const run = () => GET(new NextRequest("http://localhost/api/scraper"));
+    const links = CGT_STRIKE_HEADLINES.map(({ title, domain, publishedAt }, i) => ({
+      url: `https://news.google.com/rss/articles/${i}`, title, domain, publishedAt, snippet: "",
+    })).filter((l) => new Date(l.publishedAt) <= CGT_STRIKE_NOW);
+    // What the coverage said: buses and trains did not join, the subway did.
+    const BODY =
+      "La UTA y La Fraternidad confirmaron que los colectivos y trenes funcionarán con normalidad durante el paro, mientras que los subtes harán un paro escalonado.";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(CGT_STRIKE_NOW);
+      mocks.fetchLinks.mockResolvedValue({ links, rawElementsFound: links.length, headlinesRejected: [] });
+      mocks.fetchArticle.mockResolvedValue({ text: BODY, publishedAt: "2026-12-21T11:00:00.000Z" });
+    });
+
+    it("reports the general strike and only the sectors with an article of their own", async () => {
+      const response = await run();
+
+      expect(response.status).toBe(200);
+      expect(mocks.updateGeneral).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "general", isStrikeActive: true, lastActiveOn: "2026-12-21" })
+      );
+      expect(savedSector("subte")).toMatchObject({ isStrikeActive: true });
+      expect(savedSector("colectivo")).toMatchObject({ isStrikeActive: false });
+      expect(savedSector("tren")).toMatchObject({ isStrikeActive: false });
+      expect(recordedSector("general").snapshot.status).toBe("active");
+    });
+
+    it("does not confirm buses or trains through an ambiguous headline", async () => {
+      const ambiguous = { ...links[0], title: "Paro de transporte hoy: qué servicios funcionan" };
+      mocks.fetchLinks.mockResolvedValue({ links: [ambiguous], rawElementsFound: 1, headlinesRejected: [] });
+
+      await run();
+
+      expect(savedSector("subte")).toMatchObject({ isStrikeActive: true });
+      expect(savedSector("colectivo")).toMatchObject({ isStrikeActive: false });
+      expect(savedSector("tren")).toMatchObject({ isStrikeActive: false });
+    });
+
+    it("keeps the sectors with their own strike when the general one is lifted", async () => {
+      mocks.getGeneral.mockResolvedValue({ id: "general", isStrikeActive: true, lastUpdate: "2026-12-21T12:30:00Z", lastActiveOn: "2026-12-21" });
+      const lift = { ...links[0], url: "https://news.google.com/lift", title: "La CGT levantó el paro general", publishedAt: "2026-12-21T12:50:00.000Z" };
+      mocks.fetchLinks.mockResolvedValue({ links: [...links, lift], rawElementsFound: 1, headlinesRejected: [] });
+
+      await run();
+
+      expect(mocks.updateGeneral).toHaveBeenCalledWith(expect.objectContaining({ isStrikeActive: false }));
+      expect(savedSector("subte")).toMatchObject({ isStrikeActive: true });
+      const news = mocks.notify.mock.calls[0][0].find((n: { status: { id: string } }) => n.status.id === "general");
+      expect(news.lift).toMatchObject({ headline: lift.title });
+    });
+
+    it("still updates the sectors when the general strike cannot be read", async () => {
+      mocks.getGeneral.mockRejectedValue(new Error("redis down"));
+
+      const response = await run();
+
+      expect(response.status).toBe(207);
+      expect((await response.json()).errors).toEqual([{ id: "general", error: "redis down" }]);
+      expect(savedSector("subte")).toMatchObject({ isStrikeActive: true });
+      expect(mocks.updateGeneral).not.toHaveBeenCalled();
     });
   });
 

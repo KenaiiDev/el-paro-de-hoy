@@ -1,11 +1,11 @@
-import { SectorId } from "@/types/strike";
+import { StrikeScope } from "@/types/strike";
 import { toBuenosAiresIsoDate } from "@/lib/time";
 import { deriveSectorSnapshot, EvaluatedArticle, SectorSnapshot } from "./snapshot";
 
 export type RunOutcome = "ok" | "partial" | "failed";
 
 export interface SectorRecord {
-  sectorId: SectorId;
+  sectorId: StrikeScope;
   /** Fecha de Buenos Aires (`YYYY-MM-DD`) en que arrancó la corrida. */
   operationalDate: string;
   snapshot: SectorSnapshot;
@@ -20,7 +20,7 @@ export interface ScrapeHistoryStore {
 }
 
 export interface RunRecorder {
-  recordSector(sectorId: SectorId, articles: EvaluatedArticle[]): Promise<void>;
+  recordSector(sectorId: StrikeScope, articles: EvaluatedArticle[]): Promise<void>;
   finish(outcome: RunOutcome): Promise<void>;
 }
 

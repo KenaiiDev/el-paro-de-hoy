@@ -9,14 +9,18 @@ import {
   fetchArticle,
   buildGoogleNewsUrl,
   isRecycledArticle,
+  deduplicateByUrl,
+  newestFirst,
   ArticleLink,
   FetchedArticle,
 } from "@/lib/scraper/google-news";
-import { AnnouncedStrike, SectorId, SectorStatus } from "@/types/strike";
+import { GENERAL_STRIKE_QUERIES, findGeneralStrike } from "@/lib/scraper/general-strike";
+import { GeneralStrikeService } from "@/services/general-strike.service";
+import { AnnouncedStrike, GeneralStrike, SectorId, SectorStatus } from "@/types/strike";
 import { createRunRecorder, RunOutcome } from "@/lib/history/recorder";
 import { EvaluatedArticle } from "@/lib/history/snapshot";
 import { historyStoreFromEnv } from "@/services/history.service";
-import { PushService } from "@/services/push.service";
+import { PushService, type StrikeNews } from "@/services/push.service";
 import type { LiftedArticle } from "@/lib/push/notices";
 import { toBuenosAiresIsoDate } from "@/lib/time";
 import { keepTodaysStrike } from "@/lib/strike-day";
@@ -52,20 +56,7 @@ interface SectorScrapeResult {
   evaluated: EvaluatedArticle[];
 }
 
-function deduplicateByUrl(links: ArticleLink[]): ArticleLink[] {
-  return Array.from(new Map(links.map((l) => [l.url, l])).values());
-}
-
-/**
- * Newest first, so older announcements never crowd today's news out of the
- * articles a sector evaluates. Undated articles count as today's.
- */
-function newestFirst(links: ArticleLink[]): ArticleLink[] {
-  const time = (l: ArticleLink) => (l.publishedAt === null ? Infinity : new Date(l.publishedAt).getTime());
-  return [...links].sort((a, b) => time(b) - time(a) || 0);
-}
-
-async function collectLinksForSector(queries: string[]): Promise<{
+async function collectLinks(queries: string[]): Promise<{
   links: ArticleLink[];
   queriesDebug: QueryDebug[];
 }> {
@@ -96,7 +87,7 @@ async function fetchPage(article: ArticleLink): Promise<FetchedArticle> {
 }
 
 async function scrapeSector(sector: SectorConfig): Promise<SectorScrapeResult> {
-  const { links, queriesDebug } = await collectLinksForSector(sector.queries);
+  const { links, queriesDebug } = await collectLinks(sector.queries);
   const isTransport = sector.kind === "bus" || sector.kind === "train" || sector.kind === "subway";
   // Transport lists lines and education lists school levels, gathered from every active article.
   const listsAffected = sector.kind !== "generic";
@@ -221,6 +212,33 @@ async function readPreviousStatus(id: SectorId): Promise<SectorStatus | null> {
   }
 }
 
+interface GeneralStrikeResult {
+  status: GeneralStrike;
+  lift?: LiftedArticle;
+  evaluated: EvaluatedArticle[];
+}
+
+async function scrapeGeneralStrike(previous: GeneralStrike | null): Promise<GeneralStrikeResult> {
+  const now = new Date();
+  const { links } = await collectLinks(GENERAL_STRIKE_QUERIES);
+  const { active, announced, lift, evaluated } = await findGeneralStrike(newestFirst(links), {
+    load: fetchArticle,
+    now,
+    lastActiveOn: previous?.lastActiveOn,
+  });
+
+  const found: GeneralStrike = {
+    id: "general",
+    isStrikeActive: active !== undefined,
+    ...(active && { headline: active.headline, sourceUrl: active.url }),
+    lastUpdate: now.toISOString(),
+    ...(announced && { announced }),
+  };
+  const status = keepTodaysStrike(previous, found, { lifted: lift !== undefined, now });
+  const lastActiveOn = status.isStrikeActive ? toBuenosAiresIsoDate(now) : previous?.lastActiveOn;
+  return { status: { ...status, ...(lastActiveOn && { lastActiveOn }) }, ...(lift && { lift }), evaluated };
+}
+
 type AuthResult = { ok: true } | { ok: false; status: number; error: string };
 
 /**
@@ -253,6 +271,21 @@ export async function GET(request: NextRequest) {
 
   const history = await createRunRecorder(historyStoreFromEnv());
 
+  // Runs next to the sectors and fails on its own: neither stops the other.
+  const generalRun = (async (): Promise<GeneralStrikeResult> => {
+    // Without the previous state a strike found earlier today would be lost, so a failed read ends this part.
+    const result = await scrapeGeneralStrike(await GeneralStrikeService.get());
+    try {
+      await GeneralStrikeService.update(result.status);
+    } finally {
+      await history.recordSector("general", result.evaluated);
+    }
+    return result;
+  })().then(
+    (result) => ({ result }),
+    (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) })
+  );
+
   const settled = await mapSettled(SECTORS, SECTOR_CONCURRENCY, async (sector) => {
     const result = await scrapeSector(sector);
     // History keeps what was detected even if the Redis update fails.
@@ -281,10 +314,17 @@ export async function GET(request: NextRequest) {
     }
   });
 
-  if (results.length > 0) SectorService.invalidateCache();
+  const general = await generalRun;
+  if ("error" in general) {
+    console.error("[scraper] General strike failed:", general.error);
+    errors.push({ id: "general", error: general.error });
+  }
+
+  if (results.length > 0 || "result" in general) SectorService.invalidateCache();
 
   const body = {
     sectors: results.map((r) => r.status),
+    ...("result" in general && { general: general.result.status }),
     errors,
     ...(includeDebug && {
       debug: results.map((r) => ({
@@ -292,6 +332,7 @@ export async function GET(request: NextRequest) {
         queries: r.queriesDebug,
         articles: r.articlesDebug,
       })),
+      ...("result" in general && { generalArticles: general.result.evaluated }),
     }),
   };
 
@@ -300,7 +341,9 @@ export async function GET(request: NextRequest) {
   await history.finish(outcome);
 
   // Last, so that slow push services cannot delay what the page shows.
-  await PushService.notify(results.map(({ status, lift }) => ({ status, lift })));
+  const news: StrikeNews[] = results.map(({ status, lift }) => ({ status, lift }));
+  if ("result" in general) news.push({ status: general.result.status, lift: general.result.lift });
+  await PushService.notify(news);
 
   // 207: algunos sectores fallaron; 500: fallaron todos.
   const status = outcome === "ok" ? 200 : outcome === "partial" ? 207 : 500;

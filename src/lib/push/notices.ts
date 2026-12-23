@@ -1,4 +1,4 @@
-import type { SectorId, SectorStatus } from "@/types/strike";
+import type { GeneralStrike, SectorStatus, StrikeScope } from "@/types/strike";
 import { getSector } from "@/lib/sectors";
 import { isAnnounced } from "@/lib/status-summary";
 import { formatAnnouncedDate, strikeTitle } from "@/lib/strike-copy";
@@ -8,7 +8,8 @@ export type NoticeKind = "active" | "announced" | "lifted";
 
 export interface Notice {
   kind: NoticeKind;
-  sector: SectorId;
+  /** "general" reaches every subscriber, whatever sectors they chose. */
+  sector: StrikeScope;
   /** Day of the strike, `YYYY-MM-DD` in Buenos Aires. */
   date: string;
   headline: string;
@@ -44,7 +45,7 @@ interface PlanContext {
  * the quiet hours loses nothing: the next one sends what is still pending.
  */
 export function planNotices(
-  status: SectorStatus,
+  status: SectorStatus | GeneralStrike,
   { log: previous, lift, now }: PlanContext
 ): { notices: Notice[]; log: NoticeLog } {
   const today = toBuenosAiresIsoDate(now);
@@ -118,16 +119,18 @@ export function composeMessage(notices: Notice[], now: Date): PushMessage {
   if (notices.length === 1) return { title: singleTitle(notices[0], now), body: notices[0].headline };
 
   const today = toBuenosAiresIsoDate(now);
+  // A general strike is not one more sector of the list: it gets its own line.
+  const general = notices.filter((n) => n.sector === "general").map((n) => singleTitle(n, now));
   const lines = (["active", "announced", "lifted"] as const).flatMap((kind) => {
     const names = notices
-      .filter((n) => n.kind === kind)
-      .map((n) => {
+      .flatMap((n) => {
+        if (n.kind !== kind || n.sector === "general") return [];
         const { name } = getSector(n.sector);
-        return n.date === today ? name : `${name} (${formatAnnouncedDate(n.date)})`;
+        return [n.date === today ? name : `${name} (${formatAnnouncedDate(n.date)})`];
       });
     return names.length > 0 ? [`${GROUP_LABELS[kind]}: ${listFormat.format(names)}`] : [];
   });
-  return { title: "Novedades sobre paros", body: lines.join("\n") };
+  return { title: "Novedades sobre paros", body: [...general, ...lines].join("\n") };
 }
 
 function singleTitle({ kind, sector, date }: Notice, now: Date): string {

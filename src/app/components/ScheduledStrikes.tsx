@@ -1,9 +1,8 @@
-import type { SectorConfig } from "@/lib/sectors";
-import type { AnnouncedStrike } from "@/types/strike";
+import type { AnnouncedStrike, StrikeScope } from "@/types/strike";
 import { formatAnnouncedDate } from "@/lib/strike-copy";
 
 interface ScheduledStrikesProps {
-  scheduled: { sector: SectorConfig; announced: AnnouncedStrike }[];
+  scheduled: { id: StrikeScope; name: string; announced: AnnouncedStrike }[];
 }
 
 /** Strikes announced for the coming days, kept apart from today's answer. */
@@ -17,9 +16,9 @@ export function ScheduledStrikes({ scheduled }: ScheduledStrikesProps) {
         <p className="pt-3 text-base">No encontramos paros anunciados para los próximos días.</p>
       ) : (
         <ul className="divide-y divide-ink/20">
-          {scheduled.map(({ sector, announced }) => (
-            <li key={sector.id} className="py-3">
-              <p className="text-lg font-bold">{sector.name}</p>
+          {scheduled.map(({ id, name, announced }) => (
+            <li key={id} className="py-3">
+              <p className="text-lg font-bold">{name}</p>
               <p className="text-base">
                 <span className="inline-block first-letter:uppercase">{formatAnnouncedDate(announced.date)}</span> ·{" "}
                 <a href={announced.url} target="_blank" rel="noopener noreferrer" title={announced.headline} className="underline underline-offset-2">

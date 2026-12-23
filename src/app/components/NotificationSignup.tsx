@@ -227,6 +227,7 @@ export function NotificationSignup({ publicKey, sectors }: NotificationSignupPro
         >
           <fieldset disabled={busy}>
             <legend className="text-base font-bold">¿De qué sectores?</legend>
+            <p className="pb-2 text-sm">Los paros generales se avisan siempre, elijas lo que elijas.</p>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-ink/20 text-base italic">
               <input
                 type="checkbox"

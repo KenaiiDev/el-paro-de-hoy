@@ -1,6 +1,7 @@
 import type { SectorConfig } from "@/lib/sectors";
-import type { SectorStatus } from "@/types/strike";
+import type { GeneralStrike, SectorStatus } from "@/types/strike";
 import { isAnnounced, orderSectors, summarizeToday } from "@/lib/status-summary";
+import { strikeTitle } from "@/lib/strike-copy";
 import { AnswerBand } from "./AnswerBand";
 import { LastSync } from "./LastSync";
 import { NotificationSignup } from "./NotificationSignup";
@@ -10,6 +11,7 @@ import { SectorList } from "./SectorList";
 interface StrikeDashboardProps {
   sectors: readonly SectorConfig[];
   statuses: SectorStatus[];
+  general?: GeneralStrike;
   lastUpdate: string | undefined;
   /** Today in Buenos Aires, e.g. "martes, 22 de diciembre de 2026". */
   dateline: string;
@@ -17,7 +19,7 @@ interface StrikeDashboardProps {
   pushPublicKey: string | null;
 }
 
-export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushPublicKey }: StrikeDashboardProps) {
+export function StrikeDashboard({ sectors, statuses, general, lastUpdate, dateline, pushPublicKey }: StrikeDashboardProps) {
   const byId = new Map(statuses.map((s) => [s.id, s]));
   const statusOf = (id: SectorConfig["id"]) => byId.get(id);
   const ordered = orderSectors(sectors, statuses);
@@ -26,10 +28,16 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushP
     const status = statusOf(sector.id);
     return status?.isStrikeActive ? [{ sector, status }] : [];
   });
-  const scheduled = ordered.flatMap((sector) => {
+  const scheduledSectors = ordered.flatMap((sector) => {
     const status = statusOf(sector.id);
-    return isAnnounced(status) && status?.announced ? [{ sector, announced: status.announced }] : [];
+    return isAnnounced(status) && status?.announced ? [{ id: sector.id, name: sector.name, announced: status.announced }] : [];
   });
+  const scheduled = [
+    ...(isAnnounced(general) && general?.announced
+      ? [{ id: general.id, name: strikeTitle(general.id), announced: general.announced }]
+      : []),
+    ...scheduledSectors,
+  ];
 
   return (
     <>
@@ -45,7 +53,11 @@ export function StrikeDashboard({ sectors, statuses, lastUpdate, dateline, pushP
       <main className="mx-auto max-w-5xl px-4 sm:px-6">
         {/* Both columns end at the same height, except while the sector form is open: it is far taller than the answer. */}
         <div className="grid gap-6 py-6 sm:py-8 lg:grid-cols-[2fr_1fr] lg:has-[form]:items-start">
-          <AnswerBand summary={summarizeToday(sectors, statuses)} onStrike={onStrike} />
+          <AnswerBand
+            summary={summarizeToday(sectors, statuses, general)}
+            general={general?.isStrikeActive ? general : undefined}
+            onStrike={onStrike}
+          />
           <div className="flex flex-col gap-6">
             <ScheduledStrikes scheduled={scheduled} />
             {pushPublicKey && (
