@@ -27,6 +27,7 @@ export const metadata: Metadata = {
     "aeronautico",
     "justicia",
   ],
+  appleWebApp: { capable: true, title: "¿Hay paro?" },
   openGraph: {
     title: "¿Hay paro?",
     description:
