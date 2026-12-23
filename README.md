@@ -1,4 +1,4 @@
-# ¿Hay Paro Hoy?
+# ¿Hay paro?
 
 Una app simple que responde la pregunta más importante de la mañana: **¿hay paro hoy en Argentina?**
 
@@ -8,14 +8,16 @@ Porque nadie quiere enterarse de sorpresas al salir de casa.
 
 ## ¿Qué hace?
 
-La app consulta y procesa noticias de Google en tiempo real buscando información sobre paros en **10 sectores clave** (tanto en el AMBA como a nivel Nacional). Presenta la información a través de un diseño de estilo editorial profesional y claro. Si encuentra algo, te muestra:
+La app busca en Google News, varias veces por día, noticias sobre paros en **10 sectores** del AMBA y de alcance nacional: Colectivos, Trenes, Subtes, Aeronáutico, Educación, Salud, Administración Pública, Bancarios, Recolección y Logística, y Justicia. Con eso arma una página con estilo de diario impreso que muestra:
 
-- **SI** o **NO** hay paro en cada uno de los sectores monitoreados: Colectivos, Trenes, Subtes, Aeronáutico, Educación, Salud, Administración Pública, Bancarios, Recolección y Logística, Justicia.
-- **Qué líneas están afectadas** (específico para sectores de transporte como colectivos, trenes y subtes).
-- **Qué niveles educativos están afectados** (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
-- **Última actualización**, mostrada de forma relativa ("hace x tiempo") para mayor claridad.
+- **La respuesta, arriba de todo:** "Hoy: sí." con cada paro activo y el enlace a la nota de origen, u "Hoy: no.". Si todavía no hay datos del día, lo dice.
+- **Qué está afectado:** las líneas en colectivos, trenes y subtes, o los niveles en educación (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
+- **Paros programados:** los anunciados para los próximos días, con su fecha y la nota.
+- **Estado por sector:** "Paro", "Anunciado", "Normal" o "Sin datos". Primero van los sectores con paro y después los que tienen uno anunciado.
+- **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, sólo de los sectores que cada persona elige.
+- **Última actualización**, en forma relativa ("hace x tiempo").
 
-La aplicación incluye un contador de "sectores afectados" en la cabecera si hay paros activos, y su favicon es dinámico: 🔴 rojo si hay paro en algún sector, 🟢 verde si todo funciona con normalidad.
+El favicon es rojo si hay paro en algún sector y verde si no. Al compartir el enlace, la imagen de vista previa dice si hoy hay paro.
 
 ## Tecnologías
 
@@ -24,7 +26,10 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
 - **Tailwind CSS v4**
 - **Cheerio** para el scraping del contenido.
 - **google-news-url-decoder** para sortear las redirecciones ofuscadas de Google News y obtener las URLs reales.
-- **Upstash Redis** para el sistema de caché.
+- **Upstash Redis** para el estado de cada sector y las suscripciones a los avisos.
+- **Upstash QStash** para ejecutar el scraper en horarios fijos.
+- **Supabase** (Postgres) para el historial de corridas.
+- **web-push** para enviar las notificaciones.
 
 ## Cómo funciona
 
@@ -33,15 +38,16 @@ La aplicación incluye un contador de "sectores afectados" en la cabecera si hay
 3. Clasifica cada titular para el sector con un clasificador basado en reglas (`src/lib/scraper/classifier.ts`):
    - Compara palabras completas sin tildes, así "paro" no coincide con "amparo" ni "ate" con "debate".
    - Distingue palabras clave **fuertes** del sector ("colectivos", "UTA") de las **débiles** ("transporte"), y exige que el sector y el paro aparezcan en la misma frase del titular.
-   - Detecta si el paro es **hoy**, si está **anunciado** para otro día, si ya **pasó**, si fue **levantado** (o hay conciliación obligatoria) o si el sector **no adhiere**. "Hoy", "mañana" y los días de la semana se interpretan desde la fecha de publicación de cada nota: un "paro mañana" publicado ayer es un paro de hoy.
-   - Descarta interrupciones que no son paros (obras, temporal, fallas técnicas), titulares en forma de pregunta y paros de otras provincias en sectores con alcance AMBA.
+   - Detecta si el paro es **hoy**, si está **anunciado** para otro día, si ya **pasó**, si fue **levantado** (o hay conciliación obligatoria) o si el sector **no adhiere**. Si el titular dice que el paro sigue o que se rechazó la conciliación, no cuenta como levantado. "Hoy", "mañana" y los días de la semana se interpretan desde la fecha de publicación de cada nota: un "paro mañana" publicado ayer es un paro de hoy.
+   - Descarta interrupciones que no son paros (obras, temporal, fallas técnicas), titulares en forma de pregunta y paros de otras provincias en sectores con alcance AMBA. Que se levante un paro en otra provincia tampoco termina uno del AMBA o nacional.
 4. En transporte, entra al artículo original para confirmar el sector cuando el titular es ambiguo y para extraer las líneas afectadas (colectivos, trenes o subtes, según el sector).
 5. Antes de marcar un paro, abre el artículo original y lee su fecha de publicación (`article:published_time` o `datePublished`). Google News a veces sirve notas de hace años con fecha nueva: si la nota es anterior al día previo a su fecha en Google News, se descarta como "nota reciclada".
 6. Guarda el resultado en Redis con un TTL. La web sólo muestra los estados actualizados hoy.
-7. Un paro detectado se mantiene hasta la medianoche de Buenos Aires, aunque la nota deje de aparecer en Google News en las corridas siguientes. Sólo se quita antes si una corrida encuentra que el paro fue levantado. Si una corrida posterior vuelve a detectarlo, suma las líneas o niveles nuevos a los ya detectados. El historial de Supabase guarda lo que detectó cada corrida por separado.
-8. Si un titular anuncia un paro del sector para otro día y dice cuál ("paro bancario el viernes"), la tarjeta sigue en "Normal" y muestra "Paro anunciado: viernes 18/12", con enlace a la nota. Si hay varios anuncios, se muestra el más próximo. El anuncio se mantiene aunque la nota salga de Google News, hasta que llega el día del paro o una corrida encuentra que fue levantado. Los anuncios que no dicen el día, o que mencionan el sector de forma ambigua ("transporte"), no se muestran.
+7. Un paro detectado se mantiene hasta la medianoche de Buenos Aires, aunque la nota deje de aparecer en Google News en las corridas siguientes. Sólo se quita antes si una corrida encuentra que el paro fue levantado; en ese caso, las notas anteriores a la que lo confirma dejan de contar. Si una corrida posterior vuelve a detectarlo, suma las líneas o niveles nuevos a los ya detectados. El historial de Supabase guarda lo que detectó cada corrida por separado.
+8. Si un titular anuncia un paro del sector para otro día y dice cuál ("paro bancario el viernes"), el sector figura como "Anunciado" con la fecha, y el paro aparece en "Paros programados" con enlace a la nota. Si el sector tiene varios anuncios, se muestra el más próximo; si hoy está de paro, se muestra el de hoy. El anuncio se mantiene aunque la nota salga de Google News, hasta que llega el día del paro o una corrida encuentra que fue levantado. Los anuncios que no dicen el día, o que mencionan el sector de forma ambigua ("transporte"), no se muestran.
+9. Al final de cada corrida, envía los avisos a quienes se suscribieron a los sectores con novedades (ver [Notificaciones](#notificaciones-web-push)).
 
-## Desarrollo local## Desarrollo local
+## Desarrollo local
 
 ```bash
 # Instalar dependencias usando pnpm (requerido)
@@ -86,7 +92,7 @@ Las suscripciones y el registro de lo ya avisado se guardan en Redis (`push:v1:*
 pnpm web-push generate-vapid-keys
 ```
 
-`/api/push/subscription` es público. Para que un abuso no agote los comandos de Redis, en Vercel → Firewall conviene una regla de rate limit por IP sobre esa ruta.
+`/api/push/subscription` es público: acepta sólo los servicios de push de los navegadores, hasta 30 suscripciones nuevas por hora desde una misma IP y 5000 en total. Para que un abuso no agote los comandos de Redis, en Vercel → Firewall conviene una regla de rate limit por IP sobre esa ruta (por ejemplo, 20 pedidos por minuto).
 
 En iPhone y iPad sólo funcionan si la web se agregó a la pantalla de inicio (iOS 16.4 o posterior).
 
