@@ -38,6 +38,17 @@ export default async function HomePage() {
       />
 
       <footer className="border-t-[3px] border-double border-ink py-4 text-center text-sm">
+        <p className="mb-2">
+          ¿Te sirvió?{" "}
+          <a
+            href="https://link.mercadopago.com.ar/hayparo"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2"
+          >
+            Ayudá a mantener el sitio
+          </a>
+        </p>
         Hecho por{" "}
         <a
           href="https://www.lucasvillanueva.com.ar/"
