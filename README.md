@@ -18,6 +18,7 @@ La app busca en Google News, varias veces por día, noticias sobre paros en **10
 - **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Los que tienen paro muestran sus horarios, qué está afectado y el enlace a la nota de origen. Primero van los sectores con paro y después los que tienen uno anunciado.
 - **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, de los sectores que cada persona elige. Los paros generales se avisan a todos.
 - **Última actualización**, en forma relativa ("hace x tiempo").
+- **Fechas especiales:** en las fechas patrias, las fiestas y otros días importantes, una línea con un mensaje y un detalle gráfico debajo del título. La lista está en `src/lib/special-dates.ts`.
 
 El favicon es rojo si hay paro en algún sector y verde si no. Al compartir el enlace, la imagen de vista previa dice si hoy hay paro.
 
