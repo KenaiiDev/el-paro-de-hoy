@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Both options make `next dev` write AGENTS.md.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   reactCompiler: true,
 };
 

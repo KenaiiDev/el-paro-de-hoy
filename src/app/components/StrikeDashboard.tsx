@@ -2,18 +2,20 @@ import type { SectorConfig } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
 import { isAnnounced, orderSectors, summarizeToday } from "@/lib/status-summary";
 import { isStrikeOver } from "@/lib/strike-day";
+import { specialDateFor } from "@/lib/special-dates";
 import { strikeTitle } from "@/lib/strike-copy";
 import { AnswerBand } from "./AnswerBand";
 import { LastSync } from "./LastSync";
 import { NotificationSignup } from "./NotificationSignup";
 import { ScheduledStrikes } from "./ScheduledStrikes";
 import { SectorList } from "./SectorList";
+import { SpecialDateNote } from "./SpecialDateNote";
 
 interface StrikeDashboardProps {
   sectors: readonly SectorConfig[];
   statuses: SectorStatus[];
   general?: GeneralStrike;
-  /** When the page is made: it decides which strikes are already over. */
+  /** When the page is made: it decides which strikes are already over and whether it is a special date. */
   now: Date;
   lastUpdate: string | undefined;
   /** Today in Buenos Aires, e.g. "martes, 22 de diciembre de 2026". */
@@ -27,6 +29,8 @@ export function StrikeDashboard({ sectors, statuses, general, now, lastUpdate, d
   const statusOf = (id: SectorConfig["id"]) => byId.get(id);
   const ordered = orderSectors(sectors, statuses, now);
   const summary = summarizeToday(sectors, statuses, general, now);
+
+  const specialDate = specialDateFor(now);
 
   const scheduledSectors = ordered.flatMap((sector) => {
     const status = statusOf(sector.id);
@@ -49,6 +53,7 @@ export function StrikeDashboard({ sectors, statuses, general, now, lastUpdate, d
           </p>
         </div>
       </header>
+      {specialDate && <SpecialDateNote specialDate={specialDate} />}
 
       <main className="mx-auto max-w-5xl px-4 sm:px-6">
         {/* Both columns end at the same height, except while the sector form is open: it is far taller than the answer. */}
