@@ -14,7 +14,7 @@ La app busca en Google News, varias veces por día, noticias sobre paros en **10
 - **Qué está afectado:** las líneas en colectivos, trenes y subtes, o los niveles en educación (inicial, primaria, secundaria o universitario), cuando la nota los menciona.
 - **Horarios:** cuándo es el paro ("De 11 a 15, escalonado") y, en subtes, el turno de cada línea. Si las notas no lo dicen o se contradicen, no se muestra. Pasada la hora de fin, si la dan al menos dos medios, dice "Terminó".
 - **Paro general:** un aviso propio, arriba de los sectores. No marca a ningún sector en paro: cada uno necesita una nota que lo confirme.
-- **Paros programados:** los anunciados para los próximos días, con su fecha y la nota.
+- **Paros programados:** los anunciados para los próximos días, con su fecha y la nota. Si es al día siguiente, dice "mañana". Incluye los de un sector que también para hoy.
 - **Estado por sector:** "Paro", "Anunciado", "Sin novedades" (no encontramos un paro en las noticias) o "Sin datos". Los que tienen paro muestran sus horarios, qué está afectado y el enlace a la nota de origen. Primero van los sectores con paro y después los que tienen uno anunciado.
 - **Avisos:** notificaciones en el celular o la computadora cuando hay un paro, se anuncia uno o se levanta, de los sectores que cada persona elige. Los paros generales se avisan a todos.
 - **Última actualización**, en forma relativa ("hace x tiempo").

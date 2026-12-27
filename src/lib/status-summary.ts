@@ -1,6 +1,7 @@
 import type { SectorConfig } from "@/lib/sectors";
+import { strikeTitle } from "@/lib/strike-copy";
 import { isStrikeOver } from "@/lib/strike-day";
-import type { GeneralStrike, SectorStatus } from "@/types/strike";
+import type { AnnouncedStrike, GeneralStrike, SectorStatus, StrikeScope } from "@/types/strike";
 
 /**
  * What a sector card can honestly say. "clear" means that no strike was found in
@@ -86,6 +87,30 @@ export function summarizeToday(
     title: "No encontramos paros hoy",
     caveat: clearCaveat(sectors.filter((s) => !byId.has(s.id))),
   });
+}
+
+export interface ScheduledStrike {
+  id: StrikeScope;
+  name: string;
+  announced: AnnouncedStrike;
+}
+
+/**
+ * Every strike announced for a later day, the general one first. Unlike
+ * `isAnnounced`, it keeps those of a sector on strike today: it stops again.
+ */
+export function scheduledStrikes(
+  sectors: readonly SectorConfig[],
+  statuses: readonly SectorStatus[],
+  general?: GeneralStrike
+): ScheduledStrike[] {
+  const byId = new Map(statuses.map((s) => [s.id, s]));
+  const ofSectors = sectors.flatMap(({ id, name }) => {
+    const announced = byId.get(id)?.announced;
+    return announced ? [{ id, name, announced }] : [];
+  });
+  if (!general?.announced) return ofSectors;
+  return [{ id: general.id, name: strikeTitle(general.id), announced: general.announced }, ...ofSectors];
 }
 
 /** Strikes first, then the ones that ended today, announcements and the rest; sector order is kept inside each group. */
