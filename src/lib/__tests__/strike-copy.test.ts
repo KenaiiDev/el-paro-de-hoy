@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SECTORS } from "@/lib/sectors";
 import type { SectorStatus } from "@/types/strike";
-import { affectedText, formatAnnouncedDate, strikeTitle, hoursText, scheduleText } from "../strike-copy";
+import { affectedText, formatAnnouncedDate, strikeTitle, hoursText, scheduleText, formatUpcomingDate } from "../strike-copy";
 
 const sector = (id: SectorStatus["id"]) => SECTORS.find((s) => s.id === id)!;
 
@@ -71,5 +71,22 @@ describe("strike hours", () => {
       "D y H: 11 a 12 · E y Premetro: 13 a 14 · A: 14 a 15".replace(/(?<!·) (?!·)/g, "\u00a0")
     );
     expect(scheduleText({ from: h(11), to: h(15), lines })).toBeUndefined();
+  });
+});
+
+describe("formatUpcomingDate", () => {
+  // 23:30 in Buenos Aires on the 22nd, already the 23rd in UTC.
+  const now = new Date("2026-12-23T02:30:00.000Z");
+
+  it("says when the strike is tomorrow in Buenos Aires", () => {
+    expect(formatUpcomingDate("2026-12-23", now)).toBe("mañana miércoles 23/12");
+  });
+
+  it("gives only the date for later days", () => {
+    expect(formatUpcomingDate("2026-12-24", now)).toBe("jueves 24/12");
+  });
+
+  it("recognizes tomorrow across the end of the year", () => {
+    expect(formatUpcomingDate("2027-01-01", new Date("2026-12-31T15:00:00.000Z"))).toBe("mañana viernes 1/1");
   });
 });

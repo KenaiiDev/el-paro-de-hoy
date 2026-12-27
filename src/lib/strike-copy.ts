@@ -1,4 +1,5 @@
 import type { SectorConfig } from "@/lib/sectors";
+import { addDays, toBuenosAiresDate, toIsoDate } from "@/lib/time";
 import type { SectorStatus, StrikeHours, StrikeScope } from "@/types/strike";
 
 const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -8,6 +9,12 @@ export function formatAnnouncedDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return `${WEEKDAYS[weekday]} ${day}/${month}`;
+}
+
+/** Like `formatAnnouncedDate`, but says when that day is tomorrow: "mañana viernes 18/12". */
+export function formatUpcomingDate(iso: string, now: Date = new Date()): string {
+  const tomorrow = toIsoDate(addDays(toBuenosAiresDate(now), 1));
+  return iso === tomorrow ? `mañana ${formatAnnouncedDate(iso)}` : formatAnnouncedDate(iso);
 }
 
 const STRIKE_TITLES: Record<StrikeScope, string> = {

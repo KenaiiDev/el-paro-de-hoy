@@ -1,9 +1,8 @@
 import type { SectorConfig } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
-import { isAnnounced, orderSectors, summarizeToday } from "@/lib/status-summary";
+import { orderSectors, scheduledStrikes, summarizeToday } from "@/lib/status-summary";
 import { isStrikeOver } from "@/lib/strike-day";
 import { specialDateFor } from "@/lib/special-dates";
-import { strikeTitle } from "@/lib/strike-copy";
 import { AnswerBand } from "./AnswerBand";
 import { LastSync } from "./LastSync";
 import { NotificationSignup } from "./NotificationSignup";
@@ -32,17 +31,6 @@ export function StrikeDashboard({ sectors, statuses, general, now, lastUpdate, d
 
   const specialDate = specialDateFor(now);
 
-  const scheduledSectors = ordered.flatMap((sector) => {
-    const status = statusOf(sector.id);
-    return isAnnounced(status) && status?.announced ? [{ id: sector.id, name: sector.name, announced: status.announced }] : [];
-  });
-  const scheduled = [
-    ...(isAnnounced(general) && general?.announced
-      ? [{ id: general.id, name: strikeTitle(general.id), announced: general.announced }]
-      : []),
-    ...scheduledSectors,
-  ];
-
   return (
     <>
       <header className="border-b-[3px] border-double border-ink">
@@ -63,7 +51,7 @@ export function StrikeDashboard({ sectors, statuses, general, now, lastUpdate, d
             general={general?.isStrikeActive && !isStrikeOver(general, now) ? general : undefined}
           />
           <div className="flex flex-col gap-6">
-            <ScheduledStrikes scheduled={scheduled} />
+            <ScheduledStrikes scheduled={scheduledStrikes(ordered, statuses, general)} now={now} />
             {pushPublicKey && (
               <NotificationSignup publicKey={pushPublicKey} sectors={sectors.map(({ id, name }) => ({ id, name }))} />
             )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SECTORS } from "@/lib/sectors";
 import type { GeneralStrike, SectorStatus } from "@/types/strike";
-import { isAnnounced, orderSectors, sectorState, summarizeToday } from "../status-summary";
+import { isAnnounced, orderSectors, scheduledStrikes, sectorState, summarizeToday } from "../status-summary";
 
 function status(id: SectorStatus["id"], isStrikeActive: boolean): SectorStatus {
   return { id, isStrikeActive, affectedLines: [], lastUpdate: "2026-12-22T12:00:00.000Z" };
@@ -188,5 +188,31 @@ describe("orderSectors", () => {
     expect(ids.slice(3)).toEqual(
       SECTORS.map((s) => s.id).filter((id) => !["subte", "banking", "tren"].includes(id))
     );
+  });
+});
+
+describe("scheduledStrikes", () => {
+  const announced = { date: "2026-12-23", headline: "Anuncian paro", url: "https://example.com/nota" };
+
+  it("lists the announced strikes in the order of the sectors, without the rest", () => {
+    const statuses = [announcedFor("banking", "2026-12-23"), status("tren", false), announcedFor("subte", "2026-12-23")];
+    expect(scheduledStrikes(SECTORS, statuses)).toEqual([
+      { id: "subte", name: "Subtes", announced },
+      { id: "banking", name: "Bancarios", announced },
+    ]);
+  });
+
+  it("includes a sector that is also on strike today", () => {
+    expect(scheduledStrikes(SECTORS, [announcedFor("tren", "2026-12-23", true)])).toEqual([
+      { id: "tren", name: "Trenes", announced },
+    ]);
+  });
+
+  it.each([true, false])("puts a general strike first (on strike today: %s)", (isStrikeActive) => {
+    const general: GeneralStrike = { id: "general", isStrikeActive, lastUpdate: "2026-12-22T12:00:00.000Z", announced };
+    expect(scheduledStrikes(SECTORS, [announcedFor("tren", "2026-12-23")], general)).toEqual([
+      { id: "general", name: "Paro general", announced },
+      { id: "tren", name: "Trenes", announced },
+    ]);
   });
 });
