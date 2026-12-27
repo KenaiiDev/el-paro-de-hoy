@@ -12,9 +12,9 @@ const tinos = Tinos({
 });
 
 export const metadata: Metadata = {
-  title: "¿Hay paro? | Buenos Aires",
+  title: "¿Hay paro hoy o mañana? Buenos Aires y Argentina",
   description:
-    "Consultá si hoy hay paro en transporte, educación, salud, aeronáutico, bancarios, justicia y más en Buenos Aires y Argentina. Se actualiza varias veces por día.",
+    "Consultá si hay paro hoy o mañana en transporte, educación, salud, aeronáutico, bancarios, justicia y más en Buenos Aires y Argentina. Se actualiza varias veces por día.",
   keywords: [
     "paro",
     "transporte",
